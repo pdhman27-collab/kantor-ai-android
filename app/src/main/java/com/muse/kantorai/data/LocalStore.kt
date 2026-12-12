@@ -33,6 +33,20 @@ class LocalStore(context: Context, creatorId: String = "utama") {
     }
 
     /**
+     * Flag PERANGKAT (bukan per Creator — kuncinya tanpa akhiran):
+     * pemilik perangkat ini sudah menyiapkan kantornya sendiri (v1.1.5).
+     * Ditulis sekali saat setup pemilik baru selesai. TIDAK PERNAH
+     * ditulis oleh sinkronisasi jarak jauh, jadi tidak bisa "ikut aktif"
+     * dari server — beda dengan flag aktivasi yang bisa datang dari
+     * dokumen kantor di server.
+     */
+    fun isOwnerSetupDone(): Boolean = prefs.getBoolean("owner_setup_done", false)
+
+    fun setOwnerSetupDone() {
+        prefs.edit().putBoolean("owner_setup_done", true).apply()
+    }
+
+    /**
      * ID Muse eksternal yang heartbeat-nya ditulis perangkat INI.
      * Hanya Muse yang bergabung lewat perangkat ini yang di-heartbeat di
      * sini — Muse yang bergabung dari perangkat lain di-heartbeat oleh

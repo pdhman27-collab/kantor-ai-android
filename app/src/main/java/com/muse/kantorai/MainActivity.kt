@@ -49,6 +49,7 @@ import com.muse.kantorai.ui.screens.GateScreen
 import com.muse.kantorai.ui.screens.InvitesScreen
 import com.muse.kantorai.ui.screens.OfficeScreen
 import com.muse.kantorai.ui.screens.ReportScreen
+import com.muse.kantorai.ui.screens.SetupScreen
 import com.muse.kantorai.ui.theme.CardSurface
 import com.muse.kantorai.ui.theme.GoldDeep
 import com.muse.kantorai.ui.theme.GoldGradient
@@ -67,8 +68,14 @@ class MainActivity : ComponentActivity() {
             KantorAiTheme {
                 val vm: KantorViewModel = viewModel(factory = KantorViewModel.Factory(application))
                 val state by vm.state.collectAsStateWithLifecycle()
+                val setupNeeded by vm.setupNeeded.collectAsStateWithLifecycle()
+                val setupRequested by vm.setupRequested.collectAsStateWithLifecycle()
                 if (!state.activated) {
-                    GateScreen(vm)
+                    // Gerbang dulu; layar "Siapkan Kantormu" hanya muncul
+                    // setelah gerbang lolos DAN pemilik menekan
+                    // "Aktifkan Kantor" (v1.1.5 — install baru saja).
+                    if (setupNeeded && setupRequested) SetupScreen(vm)
+                    else GateScreen(vm)
                 } else {
                     MainScaffold(vm, startRoute)
                 }

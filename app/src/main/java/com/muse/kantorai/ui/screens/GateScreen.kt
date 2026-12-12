@@ -49,6 +49,7 @@ import com.muse.kantorai.ui.theme.SuccessGreen
 @Composable
 fun GateScreen(vm: KantorViewModel) {
     val checks by vm.gateChecks.collectAsStateWithLifecycle()
+    val setupNeeded by vm.setupNeeded.collectAsStateWithLifecycle()
     val allPassed = checks.isNotEmpty() && checks.all { it.passed }
     val anyFailed = checks.any { !it.passed }
 
@@ -153,7 +154,10 @@ fun GateScreen(vm: KantorViewModel) {
             }
             Spacer(Modifier.height(10.dp))
             KantorPrimaryButton(
-                onClick = { vm.activate() },
+                // Install baru (v1.1.5): tombol ini membuka layar
+                // "Siapkan Kantormu" — aktivasi baru jalan setelah
+                // pemilik membuat kantornya sendiri.
+                onClick = { if (setupNeeded) vm.requestOwnerSetup() else vm.activate() },
                 enabled = allPassed,
                 modifier = Modifier.fillMaxWidth()
             ) {

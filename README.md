@@ -8,7 +8,11 @@ perangkat dan Muse-Muse di dalamnya bisa saling melihat dan bekerja sama.
 Saat tidak ada internet, aplikasi tetap jalan dari cache lokal (persistence
 Firestore + file JSON lokal) dan sinkron lagi begitu online.
 
-Versi saat ini: **1.1.4** — Denah Kantor hidup: ruangan melayang dan
+Versi saat ini: **1.1.5** — Perbaikan privasi: install baru wajib
+menyiapkan kantor sendiri ("Siapkan Kantormu" setelah gerbang lolos —
+nama pemilik → kantor "kantor-muse-<slug>"), jadi tidak ada lagi yang
+nyasar ke kantor Mat; install yang sudah aktivasi tidak diganggu.
+Denah Kantor hidup: ruangan melayang dan
 bisa dipindah (tekan-lama lalu seret, urutan tersimpan lokal + Firestore),
 karakter 3D (gambar avatar Pixar-like) yang bergerak — bekerja saat ada
 tugas, tidur saat offline, berkumpul saat mengobrol, aktivitas bebas saat

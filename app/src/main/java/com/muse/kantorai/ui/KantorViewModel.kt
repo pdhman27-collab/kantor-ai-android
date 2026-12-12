@@ -182,6 +182,25 @@ class KantorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun activate() = repo.activate()
 
+    /** True bila perangkat ini belum pernah menyiapkan kantor sendiri (v1.1.5). */
+    val setupNeeded: StateFlow<Boolean> = repo.setupNeeded
+
+    private val _setupRequested = MutableStateFlow(false)
+    val setupRequested: StateFlow<Boolean> = _setupRequested.asStateFlow()
+
+    /** Minta tampilkan layar "Siapkan Kantormu" (setelah gerbang lolos). */
+    fun requestOwnerSetup() { _setupRequested.value = true }
+
+    /**
+     * Selesaikan setup pemilik baru (nama wajib) + aktifkan kantornya
+     * sendiri. Mengembalikan false bila nama kosong / setup tidak diperlukan.
+     */
+    fun completeOwnerSetup(name: String): Boolean {
+        val ok = repo.completeOwnerSetup(name)
+        if (ok) _setupRequested.value = false
+        return ok
+    }
+
     fun sendMessage(text: String) = repo.sendOwnerMessage(text)
 
     fun generateInvite(): Invite = repo.generateInvite()

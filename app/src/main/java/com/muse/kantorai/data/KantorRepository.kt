@@ -77,6 +77,20 @@ class KantorRepository(context: Context) : RemoteSink {
     private val _state = MutableStateFlow(OfficeState(activated = store.isActivated()))
     val state: StateFlow<OfficeState> = _state.asStateFlow()
 
+    /**
+     * Setup pemilik baru diperlukan (v1.1.5): perangkat ini belum pernah
+     * aktivasi DAN belum pernah menyelesaikan setup pemilik. Selama true,
+     * sinkronisasi ke kantor default ("kantor-muse" = kantor Mat) TIDAK
+     * dimulai — kantor itu tidak pernah disentuh sebelum pemilik membuat
+     * kantornya sendiri. Perangkat yang sudah aktivasi (termasuk HP Mat)
+     * selalu false di sini, jadi tidak diganggu. Dibedakan lewat flag
+     * aktivasi yang sudah ada di perangkat ini, BUKAN lewat ada/tidaknya
+     * data Creator.
+     */
+    private val _setupNeeded =
+        MutableStateFlow(!store.isActivated() && !store.isOwnerSetupDone())
+    val setupNeeded: StateFlow<Boolean> = _setupNeeded.asStateFlow()
+
     private val _gateChecks = MutableStateFlow<List<SecurityCheckResult>>(emptyList())
     val gateChecks: StateFlow<List<SecurityCheckResult>> = _gateChecks.asStateFlow()
 
@@ -120,7 +134,11 @@ class KantorRepository(context: Context) : RemoteSink {
             _reports.value = store.loadReports()
             // Sinkronisasi jalan sejak awal (bahkan sebelum gerbang): masuk
             // anonim tidak memakai data pribadi apa pun.
-            startSync()
+            // KECUALI bila setup pemilik baru masih diperlukan (v1.1.5):
+            // kantor default "kantor-muse" adalah kantor Mat — jangan
+            // pernah menyentuh atau mengunduhnya sebelum pemilik membuat
+            // kantornya sendiri.
+            if (!_setupNeeded.value) startSync()
         }
     }
 
@@ -903,14 +921,14 @@ class KantorRepository(context: Context) : RemoteSink {
     }
 
     /**
-     * Berpindah ke akun Creator lain. Kantor yang lama ditutup
-     * (listener + heartbeat dihentikan, state di-reset), lalu kantor
-     * Creator baru dimuat dari file lokalnya dan disinkron ke dokumen
-     * Firestore-nya sendiri. Kantor lama tidak terhapus.
+     * Pindah penyimpanan + sinkronisasi ke Creator lain (bagian sinkron
+     * dari [switchCreator]). Mengembalikan false bila ID tidak valid atau
+     * sudah aktif. TIDAK memuat state lama dan TIDAK membersihkan hasil
+     * gerbang keamanan — pemanggil yang menentukan itu.
      */
-    fun switchCreator(newCreatorId: String) {
-        if (newCreatorId == creatorId) return
-        if (_creators.value.none { it.id == newCreatorId }) return
+    private fun resetToCreator(newCreatorId: String): Boolean {
+        if (newCreatorId == creatorId) return false
+        if (_creators.value.none { it.id == newCreatorId }) return false
         sync.stop()
         syncStarted = false
         seeded.clear()
@@ -922,12 +940,23 @@ class KantorRepository(context: Context) : RemoteSink {
         locallyCompletedIds.clear()
         pendingCampaign = null
         remoteActivated = false
-        _gateChecks.value = emptyList()
         creatorId = newCreatorId
         _activeCreatorId.value = newCreatorId
         creatorStore.saveCreators(_creators.value, newCreatorId)
         store = LocalStore(appContext, creatorId)
         sync = FirestoreSync(this, FirestoreSync.officeIdFor(creatorId))
+        return true
+    }
+
+    /**
+     * Berpindah ke akun Creator lain. Kantor yang lama ditutup
+     * (listener + heartbeat dihentikan, state di-reset), lalu kantor
+     * Creator baru dimuat dari file lokalnya dan disinkron ke dokumen
+     * Firestore-nya sendiri. Kantor lama tidak terhapus.
+     */
+    fun switchCreator(newCreatorId: String) {
+        if (!resetToCreator(newCreatorId)) return
+        _gateChecks.value = emptyList()
         scope.launch {
             val saved = store.loadState()
             if (saved != null) {
@@ -939,6 +968,34 @@ class KantorRepository(context: Context) : RemoteSink {
             _reports.value = store.loadReports()
             startSync()
         }
+    }
+
+    /**
+     * Setup pemilik baru (v1.1.5) — dipanggil SETELAH gerbang keamanan
+     * lolos dan SEBELUM aktivasi. Membuat akun Creator dari nama pemilik
+     * (slug dari nama) sehingga kantornya menjadi "kantor-muse-<slug>" —
+     * kantor sendiri yang terpisah dari kantor Mat. Lalu langsung
+     * mengaktifkan kantor baru itu: seed karyawan default dll. masuk ke
+     * kantor baru, bukan ke kantor Mat. Menandai setup selesai supaya
+     * layar ini tidak pernah muncul lagi di perangkat ini.
+     * Hasil gerbang TIDAK dibersihkan (baru saja lolos, tidak perlu
+     * diulang). Mengembalikan false bila nama kosong atau setup tidak
+     * diperlukan (perangkat sudah aktivasi / sudah setup).
+     */
+    fun completeOwnerSetup(name: String): Boolean {
+        val clean = name.trim()
+        if (clean.isEmpty()) return false
+        if (!_setupNeeded.value) return false
+        val creator = addCreator(clean) ?: return false
+        // Kantor baru pasti kosong (belum ada file lokal / dokumen
+        // server), jadi pindah tanpa memuat state lama.
+        if (!resetToCreator(creator.id)) return false
+        _state.value = OfficeState(activated = false)
+        _reports.value = emptyList()
+        store.setOwnerSetupDone()
+        _setupNeeded.value = false
+        activate()
+        return true
     }
 
     /**
