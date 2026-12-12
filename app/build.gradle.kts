@@ -4,12 +4,14 @@ plugins {
     id("com.google.gms.google-services")
 }
 
+import java.util.Properties
+
 // Token server file kantor (VPS milik pengguna, https://kantor.manstore.dpdns.org).
 // Dibaca dari local.properties (dibuat CI dari GitHub secret KANTOR_FILE_TOKEN)
 // atau variabel lingkungan. TIDAK PERNAH ditulis langsung di repo:
 // local.properties ada di .gitignore. Bila kosong, fitur berbagi file
 // nonaktif dengan rapi dan aplikasi tetap jalan normal.
-val localProperties = java.util.Properties()
+val localProperties = Properties()
 val localPropertiesFile = rootProject.file("local.properties")
 if (localPropertiesFile.exists()) {
     localPropertiesFile.inputStream().use { localProperties.load(it) }
