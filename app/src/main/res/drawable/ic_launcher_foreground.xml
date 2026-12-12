@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Gedung kantor sederhana: badan, jendela, pintu, alas -->
+    <path
+        android:fillColor="#1E3A5F"
+        android:pathData="M34,18h40v72H34z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M41,27h8v8h-8zM57,27h8v8h-8zM41,41h8v8h-8zM57,41h8v8h-8zM41,55h8v8h-8zM57,55h8v8h-8z" />
+    <path
+        android:fillColor="#F2A541"
+        android:pathData="M49,74h10v16H49z" />
+    <path
+        android:fillColor="#F2A541"
+        android:pathData="M28,90h52v4H28z" />
+</vector>
