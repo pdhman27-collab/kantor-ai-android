@@ -13,15 +13,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledIconButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +46,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.muse.kantorai.data.ChatMessage
 import com.muse.kantorai.data.SeedData
 import com.muse.kantorai.ui.KantorViewModel
+import com.muse.kantorai.ui.theme.BrandAmber
+import com.muse.kantorai.ui.theme.BrandTeal
+import com.muse.kantorai.ui.theme.BrandTealDark
+import com.muse.kantorai.ui.theme.CardSurface
+import com.muse.kantorai.ui.theme.KantorBackground
+import com.muse.kantorai.ui.theme.OnDark
+import com.muse.kantorai.ui.theme.OnDarkMuted
 
 /** Obrolan Kantor: perintah pemilik diklasifikasi Director, hasil kerja muncul di chat. */
 @Composable
@@ -56,62 +67,87 @@ fun ChatScreen(vm: KantorViewModel) {
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Text(
-            "Obrolan Kantor",
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(16.dp, 16.dp, 16.dp, 8.dp)
-        )
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(state.messages) { message ->
-                MessageBubble(message)
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf(
-                "Buatkan kampanye serum niacinamide",
-                "Posting sekarang",
-                "Halo"
-            ).forEach { suggestion ->
-                SuggestionChip(
-                    onClick = { vm.sendMessage(suggestion) },
-                    label = { Text(suggestion) }
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Tulis perintah...") },
-                singleLine = false,
-                maxLines = 3
+    KantorBackground {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Text(
+                "Obrolan Kantor",
+                style = MaterialTheme.typography.headlineSmall,
+                color = OnDark,
+                modifier = Modifier.padding(16.dp, 16.dp, 16.dp, 8.dp)
             )
-            Spacer(Modifier.width(8.dp))
-            IconButton(
-                onClick = {
-                    vm.sendMessage(text)
-                    text = ""
-                },
-                enabled = text.isNotBlank()
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Filled.Send, contentDescription = "Kirim")
+                items(state.messages) { message ->
+                    MessageBubble(message)
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    "Buatkan kampanye serum niacinamide",
+                    "Posting sekarang",
+                    "Halo"
+                ).forEach { suggestion ->
+                    SuggestionChip(
+                        onClick = { vm.sendMessage(suggestion) },
+                        label = { Text(suggestion) },
+                        colors = SuggestionChipDefaults.suggestionChipColors(
+                            containerColor = CardSurface,
+                            labelColor = OnDark
+                        )
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("Tulis perintah...") },
+                    singleLine = false,
+                    maxLines = 3,
+                    shape = RoundedCornerShape(24.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = OnDark,
+                        unfocusedTextColor = OnDark,
+                        focusedPlaceholderColor = OnDarkMuted,
+                        unfocusedPlaceholderColor = OnDarkMuted,
+                        focusedContainerColor = CardSurface,
+                        unfocusedContainerColor = CardSurface,
+                        focusedBorderColor = BrandAmber,
+                        unfocusedBorderColor = Color(0xFF4A6076),
+                        cursorColor = BrandAmber
+                    )
+                )
+                Spacer(Modifier.width(8.dp))
+                FilledIconButton(
+                    onClick = {
+                        vm.sendMessage(text)
+                        text = ""
+                    },
+                    enabled = text.isNotBlank(),
+                    colors = FilledIconButtonDefaults.filledIconButtonColors(
+                        containerColor = BrandTeal,
+                        contentColor = Color.White,
+                        disabledContainerColor = Color(0xFF3A4A5E),
+                        disabledContentColor = Color(0xFF8FA3B8)
+                    )
+                ) {
+                    Icon(Icons.Filled.Send, contentDescription = "Kirim")
+                }
             }
         }
     }
@@ -123,7 +159,7 @@ fun MessageBubble(message: ChatMessage) {
         Text(
             message.text,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = OnDarkMuted,
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
         )
         return
@@ -134,19 +170,24 @@ fun MessageBubble(message: ChatMessage) {
         horizontalArrangement = if (isOwner) Arrangement.End else Arrangement.Start
     ) {
         Card(
+            shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(
-                containerColor = if (isOwner) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceVariant
+                containerColor = if (isOwner) BrandTealDark else CardSurface
             ),
             modifier = Modifier.fillMaxWidth(0.85f)
         ) {
-            Column(modifier = Modifier.padding(10.dp)) {
+            Column(modifier = Modifier.padding(12.dp)) {
                 if (!isOwner) {
-                    Text(message.senderName, style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        message.senderName,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = BrandTeal
+                    )
                 }
                 Text(
-                    annotatedWithMentions(message.text, MaterialTheme.colorScheme.primary),
-                    style = MaterialTheme.typography.bodyMedium
+                    annotatedWithMentions(message.text, BrandAmber),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = OnDark
                 )
             }
         }

@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.People
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,7 +31,9 @@ import com.muse.kantorai.ui.screens.EmployeesScreen
 import com.muse.kantorai.ui.screens.GateScreen
 import com.muse.kantorai.ui.screens.InvitesScreen
 import com.muse.kantorai.ui.screens.OfficeScreen
+import com.muse.kantorai.ui.theme.BrandAmber
 import com.muse.kantorai.ui.theme.KantorAiTheme
+import com.muse.kantorai.ui.theme.OnDarkMuted
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -63,14 +66,24 @@ fun MainScaffold(vm: KantorViewModel) {
         NavDestination("invites", "Undangan", Icons.Filled.Key)
     )
     Scaffold(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         bottomBar = {
-            NavigationBar {
+            NavigationBar(
+                containerColor = androidx.compose.ui.graphics.Color(0xFF0A1B2E)
+            ) {
                 destinations.forEach { dest ->
                     NavigationBarItem(
                         selected = route == dest.route,
                         onClick = { if (route != dest.route) nav.navigate(dest.route) },
                         icon = { Icon(dest.icon, contentDescription = dest.label) },
-                        label = { Text(dest.label) }
+                        label = { Text(dest.label) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = BrandAmber,
+                            selectedTextColor = BrandAmber,
+                            indicatorColor = androidx.compose.ui.graphics.Color(0xFF14324A),
+                            unselectedIconColor = OnDarkMuted,
+                            unselectedTextColor = OnDarkMuted
+                        )
                     )
                 }
             }

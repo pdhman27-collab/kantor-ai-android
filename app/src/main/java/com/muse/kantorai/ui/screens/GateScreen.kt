@@ -17,9 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,6 +30,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.muse.kantorai.R
 import com.muse.kantorai.ui.KantorViewModel
+import com.muse.kantorai.ui.theme.BrandAmber
+import com.muse.kantorai.ui.theme.KantorBackground
+import com.muse.kantorai.ui.theme.KantorCard
+import com.muse.kantorai.ui.theme.KantorPrimaryButton
+import com.muse.kantorai.ui.theme.OnDark
+import com.muse.kantorai.ui.theme.OnDarkMuted
+import com.muse.kantorai.ui.theme.SuccessGreen
 
 /**
  * Gerbang Pemeriksaan Keamanan Instalasi.
@@ -45,81 +49,110 @@ fun GateScreen(vm: KantorViewModel) {
     val allPassed = checks.isNotEmpty() && checks.all { it.passed }
     val anyFailed = checks.any { !it.passed }
 
-    Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
-        Image(
-            painterResource(R.drawable.logo_kantor_muse),
-            contentDescription = "Logo Kantor Muse",
-            modifier = Modifier.size(96.dp).clip(RoundedCornerShape(20.dp))
-        )
-        Spacer(Modifier.height(12.dp))
-        Text("Kantor Muse", style = MaterialTheme.typography.headlineMedium)
-        Text("Pemeriksaan Keamanan Instalasi", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Sebelum kantor dibuka, aplikasi memeriksa dirinya sendiri — data disinkron ke Firebase saat online, dan tetap tersimpan lokal di perangkat saat offline.",
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Spacer(Modifier.height(16.dp))
+    KantorBackground {
+        Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
+            Image(
+                painterResource(R.drawable.logo_kantor_muse),
+                contentDescription = "Logo Kantor Muse",
+                modifier = Modifier.size(104.dp).clip(RoundedCornerShape(24.dp))
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "Kantor Muse",
+                style = MaterialTheme.typography.headlineMedium,
+                color = OnDark
+            )
+            Text(
+                "Pemeriksaan Keamanan Instalasi",
+                style = MaterialTheme.typography.titleMedium,
+                color = BrandAmber
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Sebelum kantor dibuka, aplikasi memeriksa dirinya sendiri — data disinkron ke Firebase saat online, dan tetap tersimpan lokal di perangkat saat offline.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = OnDarkMuted
+            )
+            Spacer(Modifier.height(16.dp))
 
-        if (checks.isEmpty()) {
-            Text("Pemeriksaan belum dijalankan. Tekan tombol di bawah untuk memulai.")
-        } else {
-            LazyColumn(modifier = Modifier.weight(1f)) {
-                items(checks) { check ->
-                    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+            if (checks.isEmpty()) {
+                Text(
+                    "Pemeriksaan belum dijalankan. Tekan tombol di bawah untuk memulai.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = OnDarkMuted
+                )
+            } else {
+                LazyColumn(modifier = Modifier.weight(1f)) {
+                    items(checks) { check ->
+                        KantorCard(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
                         ) {
-                            Icon(
-                                if (check.passed) Icons.Filled.CheckCircle else Icons.Filled.Warning,
-                                contentDescription = null,
-                                tint = if (check.passed) MaterialTheme.colorScheme.secondary
-                                else MaterialTheme.colorScheme.error
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(check.title, style = MaterialTheme.typography.titleSmall)
-                                Text(check.detail, style = MaterialTheme.typography.bodySmall)
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    if (check.passed) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+                                    contentDescription = null,
+                                    tint = if (check.passed) SuccessGreen
+                                    else MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        check.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = OnDark
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        check.detail,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = OnDarkMuted
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
-        if (anyFailed) {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer
-                ),
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-            ) {
-                Row(modifier = Modifier.padding(12.dp)) {
-                    Icon(Icons.Filled.Lock, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "Ada pemeriksaan yang gagal — kantor terkunci. Perbaiki penyebabnya lalu jalankan pemeriksaan lagi.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+            if (anyFailed) {
+                KantorCard(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                ) {
+                    Row(modifier = Modifier.padding(16.dp)) {
+                        Icon(
+                            Icons.Filled.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Ada pemeriksaan yang gagal — kantor terkunci. Perbaiki penyebabnya lalu jalankan pemeriksaan lagi.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = OnDark
+                        )
+                    }
                 }
             }
-        }
 
-        Spacer(Modifier.height(12.dp))
-        Button(
-            onClick = { vm.runGateChecks() },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(if (checks.isEmpty()) "Jalankan Pemeriksaan" else "Jalankan Ulang Pemeriksaan")
-        }
-        Spacer(Modifier.height(8.dp))
-        Button(
-            onClick = { vm.activate() },
-            enabled = allPassed,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Aktifkan Kantor")
+            Spacer(Modifier.height(12.dp))
+            KantorPrimaryButton(
+                onClick = { vm.runGateChecks() },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (checks.isEmpty()) "Jalankan Pemeriksaan" else "Jalankan Ulang Pemeriksaan")
+            }
+            Spacer(Modifier.height(10.dp))
+            KantorPrimaryButton(
+                onClick = { vm.activate() },
+                enabled = allPassed,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Aktifkan Kantor")
+            }
         }
     }
 }
