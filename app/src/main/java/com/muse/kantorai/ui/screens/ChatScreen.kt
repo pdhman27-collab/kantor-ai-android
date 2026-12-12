@@ -62,6 +62,7 @@ import com.muse.kantorai.ui.KantorViewModel
 import com.muse.kantorai.ui.theme.BrandTealDark
 import com.muse.kantorai.ui.theme.CardSurface
 import com.muse.kantorai.ui.theme.DangerSoft
+import com.muse.kantorai.ui.theme.EmployeeAvatar
 import com.muse.kantorai.ui.theme.Gold
 import com.muse.kantorai.ui.theme.GoldBorder
 import com.muse.kantorai.ui.theme.GoldLight
@@ -333,16 +334,30 @@ fun MessageBubble(message: ChatMessage) {
         return
     }
     val isOwner = message.senderId == SeedData.OWNER_ID
+    // Gelembung pemilik berwarna tosca gelap — teksnya harus putih
+    // (OnDark kini gelap, tidak terbaca di atas tosca gelap).
+    val bubbleTextColor = if (isOwner) Color.White else OnDark
+    val mentionColor = if (isOwner) Color(0xFFE9C767) else GoldLight
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (isOwner) Arrangement.End else Arrangement.Start
+        horizontalArrangement = if (isOwner) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.Top
     ) {
+        // Avatar karakter pengirim (gambar 3D bila ada, inisial bila tidak).
+        if (!isOwner) {
+            EmployeeAvatar(
+                name = message.senderName,
+                size = 32.dp,
+                employeeId = message.senderId
+            )
+            Spacer(Modifier.width(8.dp))
+        }
         Card(
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(
                 containerColor = if (isOwner) BrandTealDark else CardSurface
             ),
-            modifier = Modifier.fillMaxWidth(0.85f)
+            modifier = Modifier.fillMaxWidth(if (isOwner) 0.85f else 0.78f)
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
                 if (!isOwner) {
@@ -359,9 +374,9 @@ fun MessageBubble(message: ChatMessage) {
                     message.text.startsWith("📎"))
                 if (showText) {
                     Text(
-                        annotatedWithMentions(message.text, GoldLight),
+                        annotatedWithMentions(message.text, mentionColor),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = OnDark
+                        color = bubbleTextColor
                     )
                 }
                 message.attachment?.let { attachment ->

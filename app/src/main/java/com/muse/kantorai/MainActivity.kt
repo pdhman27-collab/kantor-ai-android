@@ -49,7 +49,8 @@ import com.muse.kantorai.ui.screens.GateScreen
 import com.muse.kantorai.ui.screens.InvitesScreen
 import com.muse.kantorai.ui.screens.OfficeScreen
 import com.muse.kantorai.ui.screens.ReportScreen
-import com.muse.kantorai.ui.theme.Gold
+import com.muse.kantorai.ui.theme.CardSurface
+import com.muse.kantorai.ui.theme.GoldDeep
 import com.muse.kantorai.ui.theme.GoldGradient
 import com.muse.kantorai.ui.theme.GoldLight
 import com.muse.kantorai.ui.theme.KantorAiTheme
@@ -123,7 +124,7 @@ fun MainScaffold(vm: KantorViewModel, startRoute: String = "office") {
                         .background(GoldGradient)
                 )
                 NavigationBar(
-                    containerColor = Color(0xFF0A1B2E)
+                    containerColor = CardSurface
                 ) {
                     destinations.forEach { dest ->
                         NavigationBarItem(
@@ -132,9 +133,9 @@ fun MainScaffold(vm: KantorViewModel, startRoute: String = "office") {
                             icon = { Icon(dest.icon, contentDescription = dest.label) },
                             label = { Text(dest.label) },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Gold,
+                                selectedIconColor = GoldDeep,
                                 selectedTextColor = GoldLight,
-                                indicatorColor = Color(0xFF332A0E),
+                                indicatorColor = Color(0x33D4AF37),
                                 unselectedIconColor = OnDarkMuted,
                                 unselectedTextColor = OnDarkMuted
                             )

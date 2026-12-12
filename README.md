@@ -8,12 +8,17 @@ perangkat dan Muse-Muse di dalamnya bisa saling melihat dan bekerja sama.
 Saat tidak ada internet, aplikasi tetap jalan dari cache lokal (persistence
 Firestore + file JSON lokal) dan sinkron lagi begitu online.
 
-Versi saat ini: **1.1.3** — ditambah berbagi file lewat server file VPS
-milik pengguna (gratis, tanpa Google Cloud): lampiran di chat, voice
-note, dan layar File. Tema mewah emas-navy-tosca, Denah Kantor
-isometrik beranimasi, obrolan sukarela antar-Muse, notifikasi, penjadwalan
+Versi saat ini: **1.1.4** — Denah Kantor hidup: ruangan melayang dan
+bisa dipindah (tekan-lama lalu seret, urutan tersimpan lokal + Firestore),
+karakter 3D (gambar avatar Pixar-like) yang bergerak — bekerja saat ada
+tugas, tidur saat offline, berkumpul saat mengobrol, aktivitas bebas saat
+idle, dan menyapa saat di-tap — semua dalam SATU adegan menyatu dengan
+bayangan lembut. Tema CERAH (putih hangat/krem + emas) di semua layar,
+tetap mewah. Sebelumnya v1.1.3 menambah berbagi file lewat server file
+VPS milik pengguna (gratis, tanpa Google Cloud): lampiran di chat, voice
+note, dan layar File. Obrolan sukarela antar-Muse, notifikasi, penjadwalan
 tugas, laporan harian otomatis, multi-akun Muse + multi-akun Creator,
-dan wizard tambah agen.
+dan wizard tambah agen tetap ada.
 
 > Catatan jujur: karena tidak ada LLM, hasil kerja (riset, artikel,
 > caption) dihasilkan dari template dan logika lokal di perangkat, dan
@@ -38,13 +43,31 @@ dan wizard tambah agen.
    izin & akses, keutuhan karyawan internal, dan data mencurigakan.
    Kantor hanya aktif setelah semua lulus dan pemilik menekan
    **Aktifkan Kantor**. Kalau ada yang gagal, kantor terkunci.
-2. **Denah Kantor isometrik beranimasi** — peta kantor 3D dilihat dari
-   atas (seperti demo AI Office): lantai berubin, 8 ruangan/stasiun
-   berupa balok isometrik dengan meja + avatar inisial berbingkai emas
-   + nama + jabatan + dot status. Ruangan bisa di-tap untuk membuka
-   Obrolan. Animasi ringan: avatar berdenyut pelan, dot status
-   berdenyut, dua figur kecil berjalan di lorong, bintang emas
-   berkilau, dan ruangan bertugas aktif berdenyut di garis tepinya.
+2. **Denah Kantor isometrik beranimasi (satu adegan utuh, v1.1.4)** —
+   peta kantor 3D dilihat dari atas (seperti demo AI Office): lantai
+   berubin, 8 ruangan/stasiun berupa balok isometrik dengan meja +
+   karakter 3D (gambar avatar Pixar-like berbingkai emas, latar
+   transparan) + nama + jabatan + dot status. Latar, lantai, ruangan,
+   dan animasi menyatu sebagai satu adegan: pencahayaan yang sama
+   (dari atas), bayangan lembut di lantai di bawah balok dan karakter,
+   tanpa garis keras di antara lapisan. Ruangan bisa di-tap (karakter
+   melompat menyapa lalu Obrolan terbuka) dan **dipindah: tekan-lama
+   lalu seret ruangan ke posisi ruangan lain untuk menukar tempatnya**
+   — urutan baru disimpan lokal dan disinkron ke Firestore sebagai
+   `roomOrder` di dokumen kantor, jadi tetap begitu setelah aplikasi
+   ditutup dan sama di semua perangkat. Selama drag, ruangan yang
+   diseret terangkat/tembus pandang sedikit dan slot tujuan menyala
+   emas berdenyut. Animasi ringan (satu infinite transition): ruangan
+   melayang naik-turun pelan dengan fase berbeda, karakter bergerak
+   terus (kerja = mengetik cepat + laptop + titik berkedip; idle =
+   napas pelan + aktivitas bebas ☕🚶💬🧘📱 yang berganti tiap ~2 menit;
+   offline = tidur merunduk + "Zzz" melayang; online lagi = bangun
+   dengan animasi singkat), 3 figur karakter berjalan pelan di lorong
+   (gambar avatar, bolak-balik dengan jeda), dan saat ada yang berbicara
+   di Obrolan, pembicara + yang di-@mention (atau yang terakhir aktif)
+   berkumpul di tengah seperti mengobrol lalu kembali pelan ke ruangan
+   masing-masing (kembali setelah 60 detik tanpa pesan baru). Bintang
+   emas berkilau dan ruangan bertugas aktif berdenyut di garis tepinya.
    Di atas peta ada kartu ringkasan mewah (angka emas besar: siap,
    terhubung, tugas selesai) dan status **Online / Offline**.
    Label koneksi karyawan internal adalah **"Siap (internal)"** — bukan

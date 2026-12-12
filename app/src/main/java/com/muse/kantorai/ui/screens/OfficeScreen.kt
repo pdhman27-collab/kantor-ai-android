@@ -182,7 +182,7 @@ fun OfficeScreen(vm: KantorViewModel, onOpenChat: () -> Unit = {}) {
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Ketuk ruangan untuk membuka Obrolan.",
+                    "Ketuk ruangan untuk membuka Obrolan — karakter melompat menyapa dulu. Tekan-lama lalu seret ruangan untuk menukar tempatnya.",
                     style = MaterialTheme.typography.bodySmall,
                     color = OnDarkMuted
                 )
@@ -195,7 +195,9 @@ fun OfficeScreen(vm: KantorViewModel, onOpenChat: () -> Unit = {}) {
                         employees = state.employees,
                         activeEmployeeId = activeEmployeeId,
                         onEmployeeClick = { onOpenChat() },
-                        modifier = Modifier.padding(8.dp)
+                        modifier = Modifier.padding(8.dp),
+                        messages = state.messages,
+                        onRoomsReordered = { fromId, toId -> vm.moveRoom(fromId, toId) }
                     )
                 }
             }

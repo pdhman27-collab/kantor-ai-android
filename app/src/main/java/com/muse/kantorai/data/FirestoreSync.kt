@@ -32,7 +32,7 @@ interface RemoteSink {
      * Pengaturan kantor dari dokumen kantor. Nilai null berarti field
      * belum ada di server — perangkat memakai nilai lokalnya.
      */
-    fun onOfficeSettings(obrolanSukarela: Boolean?, activeAccountId: String?)
+    fun onOfficeSettings(obrolanSukarela: Boolean?, activeAccountId: String?, roomOrder: List<String>?)
     fun onAccounts(remote: List<MuseAccount>)
 }
 
@@ -41,7 +41,8 @@ interface RemoteSink {
  *
  * Struktur data (satu kantor bersama, ID tetap "kantor-muse"):
  * - offices/kantor-muse                      → { activated, obrolanSukarela,
- *                                                activeAccountId, updatedAt }
+ *                                                activeAccountId, roomOrder,
+ *                                                updatedAt }
  * - offices/kantor-muse/employees/{id}       → Employee
  * - offices/kantor-muse/tasks/{id}           → TaskItem
  * - offices/kantor-muse/messages/{id}        → ChatMessage
@@ -154,18 +155,20 @@ class FirestoreSync(
 
     /**
      * Tulis pengaturan kantor ke dokumen kantor (merge — field yang
-     * tidak diisi tidak berubah). Dipakai untuk toggle obrolan sukarela
-     * dan akun aktif, supaya berlaku di semua perangkat.
+     * tidak diisi tidak berubah). Dipakai untuk toggle obrolan sukarela,
+     * akun aktif, dan urutan ruangan, supaya berlaku di semua perangkat.
      */
     fun pushOfficeSettings(
         obrolanSukarela: Boolean? = null,
-        activeAccountId: String? = null
+        activeAccountId: String? = null,
+        roomOrder: List<String>? = null
     ) = enqueueWrite {
         val fields = mutableMapOf<String, Any>(
             "updatedAt" to System.currentTimeMillis()
         )
         if (obrolanSukarela != null) fields["obrolanSukarela"] = obrolanSukarela
         if (activeAccountId != null) fields["activeAccountId"] = activeAccountId
+        if (roomOrder != null) fields["roomOrder"] = roomOrder
         officeRef().set(fields, SetOptions.merge()).await()
     }
 
@@ -275,7 +278,8 @@ class FirestoreSync(
             sink.onOfficeActivated(activated)
             sink.onOfficeSettings(
                 snap.getBoolean("obrolanSukarela"),
-                snap.getString("activeAccountId")
+                snap.getString("activeAccountId"),
+                (snap.get("roomOrder") as? List<*>)?.mapNotNull { it as? String }
             )
         }
         listeners += col("employees").addSnapshotListener { snap, _ ->

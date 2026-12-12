@@ -197,6 +197,10 @@ class KantorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setObrolanSukarela(enabled: Boolean) = repo.setObrolanSukarela(enabled)
 
+    /** Tukar posisi dua ruangan di Denah Kantor (tekan-lama lalu seret). */
+    fun moveRoom(fromEmployeeId: String, toEmployeeId: String) =
+        repo.moveRoom(fromEmployeeId, toEmployeeId)
+
     fun addManualTask(title: String, assigneeId: String, dueAt: Long?): TaskItem =
         repo.addManualTask(title, assigneeId, dueAt)
 

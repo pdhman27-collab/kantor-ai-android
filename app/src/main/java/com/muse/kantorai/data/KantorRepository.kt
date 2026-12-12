@@ -219,7 +219,7 @@ class KantorRepository(context: Context) : RemoteSink {
             return
         }
         if (remote.isNotEmpty()) seeded.add("employees")
-        val merged = applyPresence(remote)
+        val merged = applyRoomOrder(applyPresence(remote), _state.value.roomOrder)
         if (merged != local) mutate { it.copy(employees = merged) }
     }
 
@@ -317,7 +317,7 @@ class KantorRepository(context: Context) : RemoteSink {
         }
     }
 
-    override fun onOfficeSettings(obrolanSukarela: Boolean?, activeAccountId: String?) {
+    override fun onOfficeSettings(obrolanSukarela: Boolean?, activeAccountId: String?, roomOrder: List<String>?) {
         val current = _state.value
         var changed = false
         var next = current
@@ -327,6 +327,13 @@ class KantorRepository(context: Context) : RemoteSink {
         }
         if (activeAccountId != null && activeAccountId != current.activeAccountId) {
             next = next.copy(activeAccountId = activeAccountId)
+            changed = true
+        }
+        if (roomOrder != null && roomOrder != current.roomOrder) {
+            next = next.copy(
+                roomOrder = roomOrder,
+                employees = applyRoomOrder(next.employees, roomOrder)
+            )
             changed = true
         }
         if (changed) mutate { next }
@@ -377,6 +384,17 @@ class KantorRepository(context: Context) : RemoteSink {
                 else ConnectionStatus.OFFLINE
             )
         }
+    }
+
+    /**
+     * Susun karyawan mengikuti urutan ruangan pemilik (roomOrder).
+     * ID yang tidak ada di roomOrder (karyawan baru) diletakkan di
+     * akhir dengan urutan aslinya. Urutan kosong = urutan bawaan.
+     */
+    private fun applyRoomOrder(employees: List<Employee>, roomOrder: List<String>): List<Employee> {
+        if (roomOrder.isEmpty()) return employees
+        val rank = roomOrder.withIndex().associate { it.value to it.index }
+        return employees.sortedBy { rank[it.id] ?: Int.MAX_VALUE }
     }
 
     /**
@@ -464,6 +482,33 @@ class KantorRepository(context: Context) : RemoteSink {
                 runCampaign(product, step)
             }
         }
+    }
+
+    /**
+     * Tukar posisi dua ruangan di Denah Kantor (tekan-lama lalu seret).
+     * Urutan baru disimpan lokal (Gson) dan disinkron ke dokumen kantor
+     * Firestore sebagai roomOrder, supaya tetap begitu setelah aplikasi
+     * ditutup dan sama di semua perangkat. Karyawan yang tidak ada di
+     * urutan (baru bergabung) tetap di akhir.
+     */
+    fun moveRoom(fromEmployeeId: String, toEmployeeId: String) {
+        if (fromEmployeeId == toEmployeeId) return
+        val current = _state.value
+        val ids = current.employees.map { it.id }
+        val fromIndex = ids.indexOf(fromEmployeeId)
+        val toIndex = ids.indexOf(toEmployeeId)
+        if (fromIndex < 0 || toIndex < 0) return
+        val order = (current.roomOrder.takeIf { it.isNotEmpty() } ?: ids).toMutableList()
+        // Pastikan kedua ID ada di urutan (karyawan baru mungkin belum).
+        if (fromEmployeeId !in order) order.add(fromEmployeeId)
+        if (toEmployeeId !in order) order.add(toEmployeeId)
+        val fromPos = order.indexOf(fromEmployeeId)
+        val toPos = order.indexOf(toEmployeeId)
+        order[fromPos] = toEmployeeId
+        order[toPos] = fromEmployeeId
+        val reordered = applyRoomOrder(current.employees, order)
+        mutate { it.copy(employees = reordered, roomOrder = order) }
+        sync.pushOfficeSettings(roomOrder = order)
     }
 
     // ---------- Obrolan & Director ----------

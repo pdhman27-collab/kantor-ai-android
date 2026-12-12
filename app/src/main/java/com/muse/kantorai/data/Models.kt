@@ -229,5 +229,13 @@ data class OfficeState(
     /** Daftar akun Muse milik pemilik (disinkron ke Firestore). */
     val accounts: List<MuseAccount> = emptyList(),
     /** ID akun Muse yang sedang aktif. */
-    val activeAccountId: String? = null
+    val activeAccountId: String? = null,
+    /**
+     * Urutan ruangan di Denah Kantor (ID karyawan, sesuai susunan pemilik).
+     * Kosong = urutan bawaan (urutan daftar employees). Disimpan lokal
+     * (Gson) dan disinkron ke dokumen kantor Firestore supaya sama di
+     * semua perangkat. Diisi saat pemilik menukar posisi ruangan
+     * (tekan-lama lalu seret di Denah Kantor).
+     */
+    val roomOrder: List<String> = emptyList()
 )

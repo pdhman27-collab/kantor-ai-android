@@ -208,7 +208,7 @@ fun EmployeeDetailCard(
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                EmployeeAvatar(employee.name, size = 52.dp)
+                EmployeeAvatar(employee.name, size = 52.dp, employeeId = employee.id)
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
