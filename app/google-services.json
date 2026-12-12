@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1021599651323",
+    "project_id": "kantor-muse-cd4f6",
+    "storage_bucket": "kantor-muse-cd4f6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1021599651323:android:657b48311ca3e868f4e75e",
+        "android_client_info": {
+          "package_name": "com.muse.kantorai"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD6NMf_n3C0JXaJQN_OHg-mdXodSNXusJs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

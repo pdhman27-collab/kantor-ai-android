@@ -54,7 +54,13 @@ data class Employee(
     val connection: ConnectionStatus,
     val securityOk: Boolean = true,
     val workStatus: WorkStatus = WorkStatus.MENUNGGU,
-    val currentTask: String? = null
+    val currentTask: String? = null,
+    /**
+     * Waktu terakhir perangkat karyawan ini terlihat online (heartbeat).
+     * Hanya dipakai untuk Muse eksternal: "Terhubung" bila lastSeenAt
+     * kurang dari 5 menit yang lalu. Karyawan internal tidak memakai ini.
+     */
+    val lastSeenAt: Long? = null
 )
 
 data class TaskItem(
@@ -106,7 +112,7 @@ data class SecurityCheckResult(
     val passed: Boolean
 )
 
-/** Seluruh state kantor, disimpan sebagai satu file JSON di penyimpanan internal. */
+/** Seluruh state kantor: disimpan lokal (file JSON, cache) dan disinkron ke Firestore. */
 data class OfficeState(
     val version: Int = 1,
     val activated: Boolean = false,
@@ -115,5 +121,13 @@ data class OfficeState(
     val messages: List<ChatMessage> = emptyList(),
     val invites: List<Invite> = emptyList(),
     val approvals: List<ApprovalRequest> = emptyList(),
-    val securityChecks: List<SecurityCheckResult> = emptyList()
+    val securityChecks: List<SecurityCheckResult> = emptyList(),
+    /**
+     * Status sinkronisasi online: true bila perangkat ini sudah masuk
+     * (Auth anonim) dan menerima data dari server Firestore (bukan cache).
+     * False saat offline atau sebelum sinkronisasi pertama.
+     */
+    val online: Boolean = false,
+    /** Waktu terakhir data server berhasil diterima (epoch millis). */
+    val lastSyncAt: Long? = null
 )

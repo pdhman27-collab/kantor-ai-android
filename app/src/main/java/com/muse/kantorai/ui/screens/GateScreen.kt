@@ -56,7 +56,7 @@ fun GateScreen(vm: KantorViewModel) {
         Text("Pemeriksaan Keamanan Instalasi", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Sebelum kantor dibuka, aplikasi memeriksa dirinya sendiri — semuanya berjalan lokal di perangkat, tanpa internet.",
+            "Sebelum kantor dibuka, aplikasi memeriksa dirinya sendiri — data disinkron ke Firebase saat online, dan tetap tersimpan lokal di perangkat saat offline.",
             style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(16.dp))

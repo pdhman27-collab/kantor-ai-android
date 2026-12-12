@@ -80,7 +80,7 @@ fun InvitesScreen(vm: KantorViewModel) {
         item {
             Text("Gabung sebagai Muse", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Simulasi di perangkat ini: masukkan kode undangan untuk bergabung sebagai Muse eksternal.",
+                "Masukkan kode undangan untuk bergabung sebagai Muse eksternal. Kode diperiksa lewat hash di server, jadi undangan yang dibuat di perangkat lain juga bisa dipakai.",
                 style = MaterialTheme.typography.bodySmall
             )
             Spacer(Modifier.height(8.dp))

@@ -7,11 +7,14 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * Penyimpanan lokal di perangkat:
- * - SharedPreferences untuk status aktivasi kantor.
+ * Penyimpanan lokal di perangkat (cache + fallback offline):
+ * - SharedPreferences untuk status aktivasi kantor dan ID presence yang
+ *   di-heartbeat perangkat ini.
  * - Satu file JSON (kantor_state.json) di penyimpanan internal untuk
  *   karyawan, tugas, pesan, undangan, dan persetujuan.
- * Tidak ada server, tidak ada URL eksternal, tidak ada internet.
+ * Sejak v1.1.0, data yang sama juga disinkron ke Firestore sebagai
+ * server bersama (lihat FirestoreSync) — file JSON ini tetap dipakai
+ * sebagai cache saat offline dan saat pertama dibuka.
  */
 class LocalStore(context: Context) {
     private val appContext = context.applicationContext
@@ -23,6 +26,20 @@ class LocalStore(context: Context) {
 
     fun setActivated(value: Boolean) {
         prefs.edit().putBoolean("activated", value).apply()
+    }
+
+    /**
+     * ID Muse eksternal yang heartbeat-nya ditulis perangkat INI.
+     * Hanya Muse yang bergabung lewat perangkat ini yang di-heartbeat di
+     * sini — Muse yang bergabung dari perangkat lain di-heartbeat oleh
+     * perangkatnya sendiri. Kalau tidak dibatasi begini, perangkat pemilik
+     * akan membuat semua Muse eksternal terlihat "Terhubung" selamanya.
+     */
+    fun trackedPresenceIds(): Set<String> =
+        prefs.getStringSet("presence_tracked", emptySet()) ?: emptySet()
+
+    fun setTrackedPresenceIds(ids: Set<String>) {
+        prefs.edit().putStringSet("presence_tracked", ids.toSet()).apply()
     }
 
     suspend fun loadState(): OfficeState? = withContext(Dispatchers.IO) {

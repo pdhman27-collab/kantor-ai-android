@@ -9,9 +9,10 @@ enum class CommandType {
 }
 
 /**
- * Mesin Director lokal — tanpa server, tanpa LLM, tanpa internet.
- * Semua hasil kerja adalah template + logika lokal di perangkat,
- * dan setiap draf diberi label "Draf lokal" supaya jujur.
+ * Mesin Director lokal — tanpa LLM. Semua hasil kerja adalah template +
+ * logika lokal di perangkat, dan setiap draf diberi label "Draf lokal"
+ * supaya jujur. Draf yang sudah dibuat disinkron ke Firestore supaya
+ * perangkat lain di kantor yang sama bisa melihatnya.
  */
 object DirectorEngine {
 
@@ -60,7 +61,7 @@ object DirectorEngine {
         • Angle konten: sebelum–sesudah, cara pakai, dan testimoni singkat.
         • Kompetitor: banyak produk sejenis — bedakan lewat cerita dan bukti pemakaian.
 
-        — Draf lokal, dibuat di perangkat tanpa internet.
+        — Draf lokal, dibuat di perangkat.
     """.trimIndent()
 
     fun articleDraft(product: String): String = """
@@ -72,7 +73,7 @@ object DirectorEngine {
 
         Kesimpulan: kalau kamu mencari produk harian yang praktis dan terjangkau, $product patut masuk daftar coba.
 
-        — Draf lokal, dibuat di perangkat tanpa internet.
+        — Draf lokal, dibuat di perangkat.
     """.trimIndent()
 
     fun captionDraft(product: String): String = """
@@ -82,7 +83,7 @@ object DirectorEngine {
 
         #KantorAI #${product.replace(" ", "")} #PerawatanHarian
 
-        — Draf lokal, dibuat di perangkat tanpa internet.
+        — Draf lokal, dibuat di perangkat.
     """.trimIndent()
 
     fun directReply(text: String): String {

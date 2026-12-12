@@ -18,13 +18,36 @@ import java.util.UUID
 
 /**
  * Satu-satunya sumber state kantor.
- * Semua perubahan state disimpan ke file JSON lokal lewat [LocalStore].
- * Tidak ada panggilan jaringan apa pun di sini.
+ *
+ * Dua lapis penyimpanan:
+ * 1. Lokal (LocalStore: file JSON + SharedPreferences) — cache dan
+ *    fallback saat offline; selalu ditulis di setiap perubahan.
+ * 2. Firestore (FirestoreSync) — server bersama. Setiap perubahan lokal
+ *    juga ditulis ke Firestore (write-through); perubahan dari perangkat
+ *    lain masuk lewat snapshot listener dan digabungkan ke state.
+ *
+ * Aturan gabung (merge): potongan data jarak jauh MENGGANTIKAN potongan
+ * lokal berdasarkan ID dokumen — kecuali bila koleksi jarak jauh masih
+ * kosong sementara lokal berisi data: saat itu data lokal diunggah dulu
+ * (seed) supaya perangkat pertama tidak terhapus oleh perangkat kedua
+ * yang masih kosong. Kode undangan asli tidak pernah keluar dari
+ * perangkat pembuatnya (hanya hash yang disinkron).
  */
-class KantorRepository(context: Context) {
+class KantorRepository(context: Context) : RemoteSink {
     private val store = LocalStore(context)
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val sync = FirestoreSync(this)
+    private var syncStarted = false
+
+    /** Koleksi yang sudah pernah di-seed/diisi dari server (anti hapus-ulang). */
+    private val seeded = mutableSetOf<String>()
+
+    /** Peta presence terakhir: employeeId -> lastSeenAt (dari Firestore). */
+    private var presenceMap: Map<String, Long> = emptyMap()
+
+    /** Apakah dokumen kantor di server sudah menandai activated. */
+    private var remoteActivated = false
 
     private val _state = MutableStateFlow(OfficeState(activated = store.isActivated()))
     val state: StateFlow<OfficeState> = _state.asStateFlow()
@@ -37,6 +60,9 @@ class KantorRepository(context: Context) {
             store.loadState()?.let { saved ->
                 _state.value = saved.copy(activated = store.isActivated())
             }
+            // Sinkronisasi jalan sejak awal (bahkan sebelum gerbang): masuk
+            // anonim tidak memakai data pribadi apa pun.
+            startSync()
         }
     }
 
@@ -44,6 +70,19 @@ class KantorRepository(context: Context) {
         _state.update(transform)
         val snapshot = _state.value
         scope.launch(Dispatchers.IO) { store.saveState(snapshot) }
+    }
+
+    private fun startSync() {
+        if (syncStarted) return
+        syncStarted = true
+        sync.start()
+        // Heartbeat hanya untuk Muse eksternal yang bergabung lewat
+        // perangkat ini (lihat LocalStore.trackedPresenceIds).
+        store.trackedPresenceIds().forEach { id ->
+            _state.value.employees.firstOrNull { it.id == id }?.let {
+                sync.trackPresence(it.id, it.name)
+            }
+        }
     }
 
     private fun systemMessage(text: String): ChatMessage = ChatMessage(
@@ -56,6 +95,7 @@ class KantorRepository(context: Context) {
 
     private fun postMessage(message: ChatMessage) {
         mutate { it.copy(messages = it.messages + message) }
+        sync.pushMessage(message)
     }
 
     private fun postEmployeeMessage(employeeId: String, name: String, text: String) {
@@ -70,6 +110,110 @@ class KantorRepository(context: Context) {
         )
     }
 
+    // ---------- RemoteSink: data yang datang dari Firestore ----------
+
+    override fun onEmployees(remote: List<Employee>) {
+        val local = _state.value.employees
+        if (remote.isEmpty() && local.isNotEmpty() && seeded.add("employees")) {
+            local.forEach { sync.pushEmployee(it) }
+            return
+        }
+        if (remote.isNotEmpty()) seeded.add("employees")
+        val merged = applyPresence(remote)
+        if (merged != local) mutate { it.copy(employees = merged) }
+    }
+
+    override fun onTasks(remote: List<TaskItem>) {
+        val local = _state.value.tasks
+        if (remote.isEmpty() && local.isNotEmpty() && seeded.add("tasks")) {
+            local.forEach { sync.pushTask(it) }
+            return
+        }
+        if (remote.isNotEmpty()) seeded.add("tasks")
+        if (remote != local) mutate { it.copy(tasks = remote) }
+    }
+
+    override fun onMessages(remote: List<ChatMessage>) {
+        val local = _state.value.messages
+        if (remote.isEmpty() && local.isNotEmpty() && seeded.add("messages")) {
+            local.forEach { sync.pushMessage(it) }
+            return
+        }
+        if (remote.isNotEmpty()) seeded.add("messages")
+        if (remote != local) mutate { it.copy(messages = remote) }
+    }
+
+    override fun onInvites(remote: List<Invite>) {
+        val local = _state.value.invites
+        if (remote.isEmpty() && local.isNotEmpty() && seeded.add("invites")) {
+            local.forEach { sync.pushInvite(it) }
+            return
+        }
+        if (remote.isNotEmpty()) seeded.add("invites")
+        // Kode asli hanya ada di perangkat pembuat undangan; dari server
+        // yang datang hanya hash — pertahankan kode lokal bila ID-nya sama.
+        val localCodes = local.associate { it.id to it.code }
+        val merged = remote.map { it.copy(code = localCodes[it.id] ?: "") }
+        if (merged != local) mutate { it.copy(invites = merged) }
+    }
+
+    override fun onApprovals(remote: List<ApprovalRequest>) {
+        val local = _state.value.approvals
+        if (remote.isEmpty() && local.isNotEmpty() && seeded.add("approvals")) {
+            local.forEach { sync.pushApproval(it) }
+            return
+        }
+        if (remote.isNotEmpty()) seeded.add("approvals")
+        if (remote != local) mutate { it.copy(approvals = remote) }
+    }
+
+    override fun onOfficeActivated(activated: Boolean) {
+        remoteActivated = activated
+        if (activated && !_state.value.activated) {
+            // Kantor sudah aktif di server (perangkat lain): ikut aktif
+            // tanpa menimpa karyawan/pesan — listener akan mengisinya.
+            mutate { it.copy(activated = true) }
+            store.setActivated(true)
+        } else if (!activated && _state.value.activated) {
+            sync.pushOffice(true)
+        }
+    }
+
+    override fun onConnectivity(online: Boolean) {
+        mutate {
+            it.copy(
+                online = online,
+                lastSyncAt = if (online) System.currentTimeMillis() else it.lastSyncAt
+            )
+        }
+    }
+
+    override fun onPresence(presence: Map<String, Long>) {
+        presenceMap = presence
+        mutate { it.copy(employees = applyPresence(it.employees)) }
+    }
+
+    /**
+     * Turunkan status koneksi Muse eksternal dari presence terakhir:
+     * "Terhubung" hanya bila lastSeenAt kurang dari 5 menit lalu.
+     * Karyawan internal tidak disentuh; Muse eksternal yang belum punya
+     * catatan presence dibiarkan apa adanya (tidak ditebak).
+     */
+    private fun applyPresence(employees: List<Employee>): List<Employee> {
+        if (presenceMap.isEmpty()) return employees
+        val now = System.currentTimeMillis()
+        return employees.map { e ->
+            if (e.kind != EmployeeKind.EXTERNAL) return@map e
+            val seen = presenceMap[e.id] ?: return@map e
+            val connected = now - seen < FirestoreSync.ONLINE_WINDOW_MS
+            e.copy(
+                lastSeenAt = seen,
+                connection = if (connected) ConnectionStatus.TERHUBUNG
+                else ConnectionStatus.OFFLINE
+            )
+        }
+    }
+
     // ---------- Gerbang keamanan ----------
 
     fun runGateChecks() {
@@ -80,18 +224,28 @@ class KantorRepository(context: Context) {
         _gateChecks.value.isNotEmpty() && _gateChecks.value.all { it.passed }
 
     fun activate() {
-        mutate {
-            it.copy(
-                activated = true,
-                employees = SeedData.employees,
-                messages = listOf(
-                    systemMessage(
-                        "Pemeriksaan keamanan instalasi lulus — pemilik mengaktifkan Kantor Muse. Selamat bekerja!"
-                    )
+        val activationMessage = systemMessage(
+            "Pemeriksaan keamanan instalasi lulus — pemilik mengaktifkan Kantor Muse. Selamat bekerja!"
+        )
+        if (remoteActivated) {
+            // Kantor sudah aktif di server: jangan timpa karyawan/pesan
+            // yang sudah ada di sana; cukup tandai aktif secara lokal.
+            mutate { it.copy(activated = true) }
+            store.setActivated(true)
+        } else {
+            mutate {
+                it.copy(
+                    activated = true,
+                    employees = SeedData.employees,
+                    messages = listOf(activationMessage)
                 )
-            )
+            }
+            store.setActivated(true)
+            sync.pushOffice(true)
+            SeedData.employees.forEach { sync.pushEmployee(it) }
+            sync.pushMessage(activationMessage)
         }
-        store.setActivated(true)
+        startSync()
     }
 
     // ---------- Obrolan & Director ----------
@@ -133,6 +287,7 @@ class KantorRepository(context: Context) {
     /**
      * Rantai kampanye: riset (Citra) → artikel (Damar) → caption (Faris),
      * dengan estafet, mention @nama, dan masukan silang yang terlihat di chat.
+     * Draf dibuat di perangkat (template lokal) lalu disinkron ke Firestore.
      */
     private fun startCampaign(product: String) {
         scope.launch {
@@ -183,21 +338,18 @@ class KantorRepository(context: Context) {
     }
 
     private fun addTask(title: String, kind: TaskKind, assigneeId: String, campaign: String?): String {
-        val id = UUID.randomUUID().toString()
-        mutate { state ->
-            state.copy(
-                tasks = state.tasks + TaskItem(
-                    id = id,
-                    title = title,
-                    kind = kind,
-                    assigneeId = assigneeId,
-                    status = TaskStatus.LAGI_KERJA,
-                    campaign = campaign,
-                    sharedWithExternal = true
-                )
-            )
-        }
-        return id
+        val item = TaskItem(
+            id = UUID.randomUUID().toString(),
+            title = title,
+            kind = kind,
+            assigneeId = assigneeId,
+            status = TaskStatus.LAGI_KERJA,
+            campaign = campaign,
+            sharedWithExternal = true
+        )
+        mutate { state -> state.copy(tasks = state.tasks + item) }
+        sync.pushTask(item)
+        return item.id
     }
 
     private fun completeTask(taskId: String, resultText: String) {
@@ -208,6 +360,7 @@ class KantorRepository(context: Context) {
                 }
             )
         }
+        _state.value.tasks.firstOrNull { it.id == taskId }?.let { sync.pushTask(it) }
     }
 
     private fun setWork(employeeId: String, status: WorkStatus, currentTask: String?) {
@@ -218,6 +371,7 @@ class KantorRepository(context: Context) {
                 }
             )
         }
+        _state.value.employees.firstOrNull { it.id == employeeId }?.let { sync.pushEmployee(it) }
     }
 
     // ---------- Publikasi & persetujuan ----------
@@ -229,6 +383,7 @@ class KantorRepository(context: Context) {
             detail = "Menerbitkan konten kampanye terakhir ke media sosial (simulasi lokal — tidak benar-benar memposting)."
         )
         mutate { it.copy(approvals = it.approvals + req) }
+        sync.pushApproval(req)
         postEmployeeMessage(
             "emp_ara", "Ara",
             "Baik — saya buatkan permintaan persetujuan publikasi. Cek bagian Persetujuan di Denah Kantor: tidak ada yang dikirim sebelum kamu menyetujui."
@@ -242,6 +397,7 @@ class KantorRepository(context: Context) {
             detail = detail
         )
         mutate { it.copy(approvals = it.approvals + req) }
+        sync.pushApproval(req)
     }
 
     fun decideApproval(id: String, approve: Boolean) {
@@ -254,15 +410,19 @@ class KantorRepository(context: Context) {
                 }
             )
         }
+        _state.value.approvals.firstOrNull { it.id == id }?.let { sync.pushApproval(it) }
         if (approve) {
             when (req.action) {
-                "Hapus semua data" -> mutate { state ->
-                    state.copy(
-                        tasks = emptyList(),
-                        messages = listOf(
-                            systemMessage("Semua tugas dan pesan dihapus atas persetujuan pemilik.")
+                "Hapus semua data" -> {
+                    val notice = systemMessage("Semua tugas dan pesan dihapus atas persetujuan pemilik.")
+                    mutate { state ->
+                        state.copy(
+                            tasks = emptyList(),
+                            messages = listOf(notice)
                         )
-                    )
+                    }
+                    sync.deleteAllTasksAndMessages(exceptId = notice.id)
+                    sync.pushMessage(notice)
                 }
                 "Publikasi konten" -> postEmployeeMessage(
                     "emp_faris", "Faris",
@@ -289,12 +449,18 @@ class KantorRepository(context: Context) {
             tokenHash = sha256(code)
         )
         mutate { it.copy(invites = it.invites + invite) }
+        // Yang dikirim ke server hanya hash-nya (lihat FirestoreSync).
+        sync.pushInvite(invite)
         return invite
     }
 
     /**
-     * Simulasi bergabungnya Muse eksternal di perangkat ini: ia memasukkan
-     * kode undangan sekali pakai. Berhasil hanya bila kode masih aktif.
+     * Muse eksternal bergabung dengan kode undangan sekali pakai.
+     * Validasi memakai HASH: hash dari kode yang dimasukkan dibandingkan
+     * dengan tokenHash yang tersimpan — jadi undangan yang dibuat di
+     * perangkat lain (yang kodenya tidak ada di perangkat ini) tetap
+     * bisa dipakai. Berhasil hanya bila undangan belum dipakai, belum
+     * dicabut, dan belum kedaluwarsa.
      * Muse eksternal hanya melihat tugas/pesan yang dibagikan
      * (sharedWithExternal = true).
      */
@@ -302,14 +468,18 @@ class KantorRepository(context: Context) {
         val code = rawCode.trim().uppercase()
         val now = System.currentTimeMillis()
         val invite = _state.value.invites.firstOrNull {
-            it.code == code && !it.used && !it.revoked && it.expiresAt > now
+            sha256(code) == it.tokenHash && !it.used && !it.revoked && it.expiresAt > now
         } ?: return false
         val external = Employee(
             id = "ext_${invite.id.take(8)}",
             name = "Muse Tamu",
             role = "Muse Eksternal (Undangan)",
             kind = EmployeeKind.EXTERNAL,
-            connection = ConnectionStatus.TERHUBUNG
+            connection = ConnectionStatus.TERHUBUNG,
+            lastSeenAt = now
+        )
+        val notice = systemMessage(
+            "Muse eksternal bergabung lewat kode undangan. Ia hanya melihat tugas dan pesan yang dibagikan."
         )
         mutate { state ->
             state.copy(
@@ -317,16 +487,22 @@ class KantorRepository(context: Context) {
                     if (it.id == invite.id) it.copy(used = true) else it
                 },
                 employees = state.employees + external,
-                messages = state.messages + systemMessage(
-                    "Muse eksternal bergabung lewat kode undangan. Ia hanya melihat tugas dan pesan yang dibagikan."
-                )
+                messages = state.messages + notice
             )
         }
+        sync.pushEmployee(external)
+        sync.pushInvite(invite.copy(used = true))
+        sync.pushMessage(notice)
+        // Heartbeat untuk Muse ini ditulis perangkat ini, tiap 1 menit.
+        store.setTrackedPresenceIds(store.trackedPresenceIds() + external.id)
+        sync.trackPresence(external.id, external.name)
         return true
     }
 
     fun revokeExternal(employeeId: String) {
         val inviteKey = employeeId.removePrefix("ext_")
+        val notice = systemMessage("Akses Muse eksternal dicabut oleh pemilik.")
+        presenceMap = presenceMap - employeeId
         mutate { state ->
             state.copy(
                 employees = state.employees.map {
@@ -335,11 +511,15 @@ class KantorRepository(context: Context) {
                 invites = state.invites.map {
                     if (it.id.startsWith(inviteKey)) it.copy(revoked = true) else it
                 },
-                messages = state.messages + systemMessage(
-                    "Akses Muse eksternal dicabut oleh pemilik."
-                )
+                messages = state.messages + notice
             )
         }
+        _state.value.employees.firstOrNull { it.id == employeeId }?.let { sync.pushEmployee(it) }
+        _state.value.invites.firstOrNull { it.id.startsWith(inviteKey) }?.let { sync.pushInvite(it) }
+        sync.pushMessage(notice)
+        store.setTrackedPresenceIds(store.trackedPresenceIds() - employeeId)
+        sync.untrackPresence(employeeId)
+        sync.removePresence(employeeId)
     }
 
     private fun sha256(input: String): String {

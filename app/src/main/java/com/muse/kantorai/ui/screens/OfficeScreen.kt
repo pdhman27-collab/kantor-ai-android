@@ -82,6 +82,11 @@ fun OfficeScreen(vm: KantorViewModel) {
                 "$internalReady siap (internal)  •  $externalConnected Muse undangan terhubung  •  $tasksDone tugas selesai",
                 style = MaterialTheme.typography.bodyMedium
             )
+            Text(
+                if (state.online) "● Online — tersinkron ke Firebase"
+                else "○ Offline — perubahan tersimpan lokal, sinkron saat online",
+                style = MaterialTheme.typography.bodySmall
+            )
         }
 
         state.employees.chunked(2).forEach { row ->
@@ -163,7 +168,7 @@ fun OfficeScreen(vm: KantorViewModel) {
                     onClick = {
                         vm.requestSensitiveAction(
                             "Hapus semua data",
-                            "Menghapus semua tugas dan pesan di perangkat ini."
+                            "Menghapus semua tugas dan pesan di kantor ini (semua perangkat yang tersinkron)."
                         )
                     }
                 ) {

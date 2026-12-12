@@ -103,7 +103,9 @@ object SecurityChecks {
         }
     }
 
-    /** 3. Izin & akses: aplikasi ini tidak meminta izin berbahaya apa pun. */
+    /** 3. Izin & akses: aplikasi ini tidak meminta izin berbahaya apa pun.
+     *  INTERNET adalah izin normal (bukan berbahaya) dan dipakai hanya
+     *  untuk sinkronisasi Firestore. */
     private fun checkPermissions(context: Context): SecurityCheckResult {
         val granted = dangerousPermissions.filter {
             context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
@@ -112,7 +114,7 @@ object SecurityChecks {
             SecurityCheckResult(
                 "izin-akses",
                 "Izin & akses",
-                "0 izin berbahaya aktif. Aplikasi ini tidak meminta izin berbahaya dan tidak butuh internet.",
+                "0 izin berbahaya aktif. Internet dipakai hanya untuk sinkronisasi Firebase (Firestore).",
                 true
             )
         } else {
