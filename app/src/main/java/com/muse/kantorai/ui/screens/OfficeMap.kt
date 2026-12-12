@@ -726,10 +726,8 @@ private fun DrawScope.drawRoom(
             0.9f
         }
         drawText(
-            measurer,
-            iconText,
+            textLayoutResult = iconLayout,
             topLeft = Offset(avatarCenter.x - iconLayout.size.width / 2f, iconY),
-            style = iconStyle,
             alpha = iconAlpha * alpha
         )
     }
@@ -809,10 +807,8 @@ private fun DrawScope.drawRoom(
         alpha = (0.65f + 0.35f * abs(sin(angle * 2f + phase))) * alpha
     )
     drawText(
-        measurer,
-        statusText,
+        textLayoutResult = statusLayout,
         topLeft = Offset(startX + dotR * 2f + 4.dp.toPx(), labelY),
-        style = statusStyle,
         alpha = alpha
     )
 }
