@@ -1,5 +1,6 @@
 package com.muse.kantorai.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,10 +12,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -26,8 +27,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.muse.kantorai.R
 import com.muse.kantorai.ui.KantorViewModel
 
 /**
@@ -42,11 +46,10 @@ fun GateScreen(vm: KantorViewModel) {
     val anyFailed = checks.any { !it.passed }
 
     Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
-        Icon(
-            Icons.Filled.Security,
-            contentDescription = null,
-            modifier = Modifier.size(56.dp),
-            tint = MaterialTheme.colorScheme.primary
+        Image(
+            painterResource(R.drawable.logo_kantor_muse),
+            contentDescription = "Logo Kantor Muse",
+            modifier = Modifier.size(96.dp).clip(RoundedCornerShape(20.dp))
         )
         Spacer(Modifier.height(12.dp))
         Text("Kantor Muse", style = MaterialTheme.typography.headlineMedium)
