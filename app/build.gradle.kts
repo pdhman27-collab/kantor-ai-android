@@ -4,6 +4,20 @@ plugins {
     id("com.google.gms.google-services")
 }
 
+// Token server file kantor (VPS milik pengguna, https://kantor.manstore.dpdns.org).
+// Dibaca dari local.properties (dibuat CI dari GitHub secret KANTOR_FILE_TOKEN)
+// atau variabel lingkungan. TIDAK PERNAH ditulis langsung di repo:
+// local.properties ada di .gitignore. Bila kosong, fitur berbagi file
+// nonaktif dengan rapi dan aplikasi tetap jalan normal.
+val localProperties = java.util.Properties()
+val localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.inputStream().use { localProperties.load(it) }
+}
+val kantorFileToken = (localProperties.getProperty("KANTOR_FILE_TOKEN")
+    ?: System.getenv("KANTOR_FILE_TOKEN") ?: "")
+    .replace("\\", "\\\\").replace("\"", "\\\"")
+
 android {
     namespace = "com.muse.kantorai"
     compileSdk = 34
@@ -12,10 +26,13 @@ android {
         applicationId = "com.muse.kantorai"
         minSdk = 24
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.1.2"
+        versionCode = 5
+        versionName = "1.1.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Token file kantor diteruskan ke BuildConfig (string kosong bila tidak ada).
+        buildConfigField("String", "KANTOR_FILE_TOKEN", "\"$kantorFileToken\"")
     }
 
     buildTypes {
@@ -39,6 +56,10 @@ android {
 
     buildFeatures {
         compose = true
+        // WAJIB di AGP 8.x: kelas BuildConfig mati secara default.
+        // Dipakai untuk BuildConfig.VERSION_NAME dan
+        // BuildConfig.KANTOR_FILE_TOKEN (token server file kantor).
+        buildConfig = true
     }
 
     composeOptions {

@@ -28,6 +28,16 @@ jobs:
         with:
           gradle-version: "8.5"
 
+      - name: Tulis token file kantor ke local.properties
+        # Secret GitHub KANTOR_FILE_TOKEN ditulis ke local.properties
+        # (file ini ada di .gitignore — tidak pernah masuk repo).
+        # Bila secret kosong, langkah ini dilewati dan fitur berbagi file
+        # nonaktif dengan rapi (BuildConfig.KANTOR_FILE_TOKEN = "").
+        run: |
+          if [ -n "${{ secrets.KANTOR_FILE_TOKEN }}" ]; then
+            printf 'KANTOR_FILE_TOKEN=%s\n' "${{ secrets.KANTOR_FILE_TOKEN }}" >> local.properties
+          fi
+
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
 

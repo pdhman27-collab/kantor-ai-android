@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material3.Icon
@@ -43,6 +44,7 @@ import androidx.navigation.compose.rememberNavController
 import com.muse.kantorai.ui.KantorViewModel
 import com.muse.kantorai.ui.screens.ChatScreen
 import com.muse.kantorai.ui.screens.EmployeesScreen
+import com.muse.kantorai.ui.screens.FileScreen
 import com.muse.kantorai.ui.screens.GateScreen
 import com.muse.kantorai.ui.screens.InvitesScreen
 import com.muse.kantorai.ui.screens.OfficeScreen
@@ -58,7 +60,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Target layar dari tap notifikasi ("office"/"chat"/"report").
         val startRoute = intent.getStringExtra("target")?.takeIf {
-            it in setOf("office", "chat", "employees", "invites", "report")
+            it in setOf("office", "chat", "employees", "invites", "report", "files")
         } ?: "office"
         setContent {
             KantorAiTheme {
@@ -86,6 +88,7 @@ fun MainScaffold(vm: KantorViewModel, startRoute: String = "office") {
         NavDestination("chat", "Obrolan", Icons.Filled.Chat),
         NavDestination("employees", "Karyawan", Icons.Filled.People),
         NavDestination("invites", "Undangan", Icons.Filled.Key),
+        NavDestination("files", "File", Icons.Filled.Folder),
         NavDestination("report", "Laporan", Icons.Filled.Assessment)
     )
 
@@ -152,6 +155,7 @@ fun MainScaffold(vm: KantorViewModel, startRoute: String = "office") {
             composable("chat") { ChatScreen(vm) }
             composable("employees") { EmployeesScreen(vm) }
             composable("invites") { InvitesScreen(vm) }
+            composable("files") { FileScreen(vm) }
             composable("report") { ReportScreen(vm) }
         }
     }

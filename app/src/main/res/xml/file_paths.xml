@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Jalur file yang boleh dibuka lewat FileProvider: hanya cache
+     aplikasi (file kantor yang diunduh dari server file VPS). -->
+<paths>
+    <cache-path name="kantor_files" path="kantor-files/" />
+</paths>

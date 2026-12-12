@@ -8,7 +8,9 @@ perangkat dan Muse-Muse di dalamnya bisa saling melihat dan bekerja sama.
 Saat tidak ada internet, aplikasi tetap jalan dari cache lokal (persistence
 Firestore + file JSON lokal) dan sinkron lagi begitu online.
 
-Versi saat ini: **1.1.2** — tema mewah emas-navy-tosca, Denah Kantor
+Versi saat ini: **1.1.3** — ditambah berbagi file lewat server file VPS
+milik pengguna (gratis, tanpa Google Cloud): lampiran di chat, voice
+note, dan layar File. Tema mewah emas-navy-tosca, Denah Kantor
 isometrik beranimasi, obrolan sukarela antar-Muse, notifikasi, penjadwalan
 tugas, laporan harian otomatis, multi-akun Muse + multi-akun Creator,
 dan wizard tambah agen.
@@ -19,11 +21,15 @@ dan wizard tambah agen.
 > benar-benar memposting ke media sosial — publikasi hanya dicatat
 > sebagai simulasi lokal setelah pemilik menyetujui.
 
-> Catatan jujur soal file: **chat hanya teks** di v1.1.2 — berbagi file
-> (lampiran, gambar, voice note) sengaja TIDAK ada. Firebase Storage
-> butuh upgrade Blaze (berbayar, pakai kartu) dan pemilik melarang apa
-> pun yang bisa menagih, jadi fitur file tidak dibuat sama sekali
-> (baik via Storage maupun via base64 Firestore).
+> Berbagi file (v1.1.3): file disimpan di **server file VPS milik
+> pengguna** (https://kantor.manstore.dpdns.org), BUKAN di Firebase
+> Storage — Storage butuh upgrade Blaze (berbayar, pakai kartu) dan
+> pemilik melarang apa pun yang bisa menagih. Batas: **maks 25 MB per
+> file, total kuota 2 GB, dan file OTOMATIS TERHAPUS setelah 24 jam**
+> (kebijakan server di VPS). Token auth server dibaca dari
+> `BuildConfig.KANTOR_FILE_TOKEN` (CI menulis GitHub secret ke
+> `local.properties`, tidak pernah masuk repo); build tanpa token
+> membuat fitur file nonaktif dengan rapi.
 
 ## Fitur
 
@@ -109,7 +115,19 @@ dan wizard tambah agen.
     ("7/10 tugas hari ini", batas default 10, bisa diubah pemilik
     dengan tombol +/−), dan info sistem (versi aplikasi, status
     koneksi kantor, terakhir aktif).
-12. **Penyimpanan ganda** — Firestore sebagai server bersama, file
+12. **Berbagi file (v1.1.3)** — tombol lampir di Obrolan (gambar,
+    video, audio, file umum; maks 25 MB per file) dan voice note
+    (rekam di aplikasi, izin RECORD_AUDIO diminta saat tombol mic
+    ditekan). File diupload ke **server file VPS milik pengguna**
+    (https://kantor.manstore.dpdns.org) dan muncul sebagai pesan
+    berlampiran di chat (gambar = thumbnail, audio/voice note =
+    tombol putar, lainnya = kartu file dengan Buka/Unduh). Layar
+    **File** (tab navigasi) menampilkan semua file kantor dari
+    server, dengan pengirim, ukuran, tanggal, dan tombol
+    Unduh/Buka/Hapus. Di Firestore hanya metadata lampiran yang
+    tersimpan bersama pesan. **File otomatis terhapus setelah 24 jam**
+    (kebijakan server) — batas ini ditulis jelas di chat dan layar File.
+13. **Penyimpanan ganda** — Firestore sebagai server bersama, file
     `kantor_state.json` (penyimpanan internal) + SharedPreferences
     sebagai cache/fallback lokal. Tanpa branding MAN STORE.
 
@@ -122,8 +140,13 @@ dan wizard tambah agen.
 - Gson untuk serialisasi JSON lokal
 - Firebase: google-services plugin 4.4.2, Firebase BOM 33.7.0,
   `firebase-firestore-ktx` + `firebase-auth-ktx` (Auth anonim).
-  **Tidak ada Firebase Storage** — berbagi file tidak dipakai
-  (butuh Blaze berbayar).
+  **Tidak ada Firebase Storage** — berbagi file memakai server file
+  VPS milik pengguna (lihat bawah), bukan Storage (butuh Blaze berbayar).
+- Server file kantor (v1.1.3): layanan Python di VPS pengguna,
+  https://kantor.manstore.dpdns.org (Cloudflare Tunnel), auth token
+  dari `BuildConfig.KANTOR_FILE_TOKEN` — CI menulis GitHub secret
+  `KANTOR_FILE_TOKEN` ke `local.properties` sebelum build
+  (`.github/workflows/android.yml`); token tidak pernah masuk repo.
 - WorkManager (`work-runtime-ktx:2.9.0`) untuk pengingat tugas dan
   laporan harian otomatis
 - Firestore: satu kantor per Creator (`offices/kantor-muse` untuk

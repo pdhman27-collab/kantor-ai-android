@@ -962,6 +962,51 @@ class KantorRepository(context: Context) : RemoteSink {
         _state.value.employees.firstOrNull { it.id == employeeId }?.let { sync.pushEmployee(it) }
     }
 
+    // ---------- Berbagi file (server file VPS) ----------
+
+    /** Daftar file kantor dari server (diperbarui lewat [refreshFiles]). */
+    private val _files = MutableStateFlow<List<KantorFile>>(emptyList())
+    val files: StateFlow<List<KantorFile>> = _files.asStateFlow()
+
+    /** Muat ulang daftar file kantor dari server file VPS. */
+    fun refreshFiles() {
+        scope.launch {
+            KantorFileService.listFiles().onSuccess { _files.value = it }
+        }
+    }
+
+    /**
+     * Kirim pesan chat yang membawa lampiran file. Pengirimnya pemilik
+     * (akun aktif). Teks pesan berisi nama file supaya notifikasi dan
+     * perangkat lama (tanpa lampiran) tetap bisa membaca maksudnya.
+     */
+    fun sendAttachmentMessage(attachment: FileAttachment) {
+        val sender = activeAccount()
+        postMessage(
+            ChatMessage(
+                id = UUID.randomUUID().toString(),
+                senderId = SeedData.OWNER_ID,
+                senderName = sender?.name ?: SeedData.OWNER_NAME,
+                text = "📎 ${attachment.name}",
+                attachment = attachment.copy(senderName = sender?.name ?: SeedData.OWNER_NAME)
+            )
+        )
+        refreshFiles()
+    }
+
+    /**
+     * Hapus file di server. Di aplikasi ini yang memakai aplikasi adalah
+     * pemilik (dan akun-akun Muse miliknya) — jadi penghapusan hanya
+     * dilakukan dari layar File milik pemilik.
+     */
+    fun deleteServerFile(fileId: String) {
+        scope.launch {
+            KantorFileService.deleteFile(fileId).onSuccess {
+                _files.value = _files.value.filter { it.id != fileId }
+            }
+        }
+    }
+
     // ---------- Laporan harian ----------
 
     /** Susun laporan hari ini dari state saat ini dan simpan. */

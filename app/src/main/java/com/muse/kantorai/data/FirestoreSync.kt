@@ -420,12 +420,33 @@ class FirestoreSync(
         "replyToId" to m.replyToId,
         "mentions" to m.mentions,
         "isSystem" to m.isSystem,
-        "timestamp" to m.timestamp
+        "timestamp" to m.timestamp,
+        // Lampiran file (server file VPS — di Firestore hanya metadata).
+        // Versi lama mengabaikan field baru ini dengan aman.
+        "attId" to m.attachment?.id,
+        "attName" to m.attachment?.name,
+        "attMime" to m.attachment?.mime,
+        "attSize" to m.attachment?.size,
+        "attKind" to m.attachment?.kind?.name,
+        "attSender" to m.attachment?.senderName,
+        "attCreated" to m.attachment?.createdAt
     ).filterValues { it != null }
 
     private fun messageFrom(d: DocumentSnapshot): ChatMessage? {
         val data = d.data ?: return null
         val text = data["text"] as? String ?: return null
+        val attId = data["attId"] as? String
+        val attachment = if (attId != null) {
+            FileAttachment(
+                id = attId,
+                name = data["attName"] as? String ?: "file",
+                mime = data["attMime"] as? String ?: "application/octet-stream",
+                size = (data["attSize"] as? Number)?.toLong() ?: 0L,
+                kind = enumValueOrDefault(data["attKind"] as? String, FileKind.FILE),
+                senderName = data["attSender"] as? String ?: "",
+                createdAt = (data["attCreated"] as? Number)?.toLong() ?: 0L
+            )
+        } else null
         return ChatMessage(
             id = data["id"] as? String ?: d.id,
             senderId = data["senderId"] as? String ?: "",
@@ -435,7 +456,8 @@ class FirestoreSync(
             mentions = (data["mentions"] as? List<*>)
                 ?.mapNotNull { it as? String } ?: emptyList(),
             isSystem = data["isSystem"] as? Boolean ?: false,
-            timestamp = (data["timestamp"] as? Number)?.toLong() ?: 0L
+            timestamp = (data["timestamp"] as? Number)?.toLong() ?: 0L,
+            attachment = attachment
         )
     }
 

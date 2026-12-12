@@ -91,7 +91,44 @@ data class ChatMessage(
     val replyToId: String? = null,
     val mentions: List<String> = emptyList(),
     val isSystem: Boolean = false,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    /** Lampiran file dari server file kantor (null bila pesan teks biasa). */
+    val attachment: FileAttachment? = null
+)
+
+/** Jenis lampiran file (ditentukan dari MIME/ekstensi saat upload). */
+enum class FileKind {
+    IMAGE,
+    VIDEO,
+    AUDIO,
+    VOICE,
+    FILE
+}
+
+/**
+ * Metadata file yang dibagikan di kantor. File-nya sendiri tersimpan di
+ * server file VPS milik pengguna (https://kantor.manstore.dpdns.org),
+ * BUKAN di Firestore — di Firestore hanya metadata ini yang ikut pesan.
+ * File di server OTOMATIS TERHAPUS setelah 24 jam (kebijakan server).
+ */
+data class FileAttachment(
+    /** ID file di server (dipakai untuk download/hapus). */
+    val id: String,
+    val name: String,
+    val mime: String,
+    val size: Long,
+    val kind: FileKind,
+    /** Nama pengirim (pemilik/akun aktif) — tampil di layar File. */
+    val senderName: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+/** Satu entri dari GET /list server file kantor. */
+data class KantorFile(
+    val id: String,
+    val name: String,
+    val size: Long,
+    val created: String
 )
 
 data class Invite(
