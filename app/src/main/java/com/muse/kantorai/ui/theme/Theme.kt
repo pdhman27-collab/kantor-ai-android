@@ -15,13 +15,13 @@ val Paper = Color(0xFFF6F7F9)
 // supaya teks terang selalu terbaca di atas latar gelap (judul "Kantor Muse"
 // sebelumnya gelap di atas gelap karena mengikuti skema sistem).
 private val BrandDarkColors = darkColorScheme(
-    primary = Amber,
+    primary = Gold,
     onPrimary = Color(0xFF241A05),
     primaryContainer = Color(0xFF14524B),
     onPrimaryContainer = Color(0xFFF2F6FA),
     secondary = BrandTeal,
     onSecondary = Color(0xFF06231F),
-    tertiary = Amber,
+    tertiary = Gold,
     background = GradientTop,
     onBackground = OnDark,
     surface = CardSurface,

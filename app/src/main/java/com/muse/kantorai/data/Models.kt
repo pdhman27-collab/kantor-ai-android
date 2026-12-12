@@ -60,7 +60,11 @@ data class Employee(
      * Hanya dipakai untuk Muse eksternal: "Terhubung" bila lastSeenAt
      * kurang dari 5 menit yang lalu. Karyawan internal tidak memakai ini.
      */
-    val lastSeenAt: Long? = null
+    val lastSeenAt: Long? = null,
+    /** Daftar skill karyawan (diisi lewat wizard tambah agen / edit). */
+    val skills: List<String> = emptyList(),
+    /** Batas tugas harian karyawan (kuota, default 10, bisa diubah pemilik). */
+    val dailyLimit: Int = 10
 )
 
 data class TaskItem(
@@ -72,7 +76,11 @@ data class TaskItem(
     val resultText: String? = null,
     val campaign: String? = null,
     val sharedWithExternal: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    /** Jadwal pengingat tugas (epoch millis), null bila tanpa jadwal. */
+    val dueAt: Long? = null,
+    /** Waktu tugas diselesaikan (epoch millis), null bila belum selesai. */
+    val completedAt: Long? = null
 )
 
 data class ChatMessage(
@@ -105,6 +113,48 @@ data class ApprovalRequest(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+/**
+ * Satu akun Muse milik pemilik. Pemilik bisa punya lebih dari satu akun
+ * dan berpindah antar akun; akun aktif adalah identitas yang dipakai saat
+ * membuat tugas/pesan dan yang tampil sebagai karyawan "Muse" di kantor.
+ * [color] adalah warna aksen akun (ARGB, dipakai sebagai dot/avatar).
+ */
+data class MuseAccount(
+    val id: String,
+    val name: String,
+    val role: String,
+    val color: Long = 0xFFD4AF37L,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+/** Ringkasan harian otomatis: dibuat lokal dari data kantor hari itu. */
+data class DailyReport(
+    val date: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    val doneCount: Int = 0,
+    val inProgressCount: Int = 0,
+    val overdueCount: Int = 0,
+    val messageCount: Int = 0,
+    val doneTitles: List<String> = emptyList(),
+    val activeTitles: List<String> = emptyList(),
+    val summaryText: String = ""
+)
+
+/**
+ * Satu akun Creator/pemilik. Tiap Creator punya kantornya sendiri:
+ * Creator default ("utama") memakai kantor "kantor-muse" (data lama),
+ * Creator lain memakai kantor "kantor-muse-<id>".
+ * ID adalah slug dari nama (stabil antar perangkat: Creator dengan nama
+ * yang sama di perangkat lain membuka kantor yang sama).
+ * Daftar Creator tersimpan lokal per perangkat (CreatorStore).
+ */
+data class CreatorAccount(
+    val id: String,
+    val name: String,
+    val color: Long = 0xFFD4AF37L,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
 data class SecurityCheckResult(
     val id: String,
     val title: String,
@@ -129,5 +179,18 @@ data class OfficeState(
      */
     val online: Boolean = false,
     /** Waktu terakhir data server berhasil diterima (epoch millis). */
-    val lastSyncAt: Long? = null
+    val lastSyncAt: Long? = null,
+    /**
+     * Obrolan sukarela antar-Muse: bila true (default), rantai balasan
+     * antar-Muse di chat (balasan, @mention, umpan balik, revisi) boleh
+     * jalan otomatis tanpa persetujuan pemilik per pesan. Bila false,
+     * setiap langkah antar-Muse menunggu perintah/persetujuan pemilik.
+     * Tindakan sensitif dan publikasi TETAP butuh persetujuan apa pun
+     * posisi pengaturan ini.
+     */
+    val obrolanSukarela: Boolean = true,
+    /** Daftar akun Muse milik pemilik (disinkron ke Firestore). */
+    val accounts: List<MuseAccount> = emptyList(),
+    /** ID akun Muse yang sedang aktif. */
+    val activeAccountId: String? = null
 )

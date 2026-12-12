@@ -33,8 +33,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.muse.kantorai.data.Invite
 import com.muse.kantorai.ui.KantorViewModel
-import com.muse.kantorai.ui.theme.BrandAmber
 import com.muse.kantorai.ui.theme.CardSurface
+import com.muse.kantorai.ui.theme.Gold
+import com.muse.kantorai.ui.theme.GoldLight
 import com.muse.kantorai.ui.theme.KantorBackground
 import com.muse.kantorai.ui.theme.KantorCard
 import com.muse.kantorai.ui.theme.KantorPrimaryButton
@@ -103,7 +104,7 @@ fun InvitesScreen(vm: KantorViewModel) {
                 Text(
                     "Gabung sebagai Muse",
                     style = MaterialTheme.typography.titleMedium,
-                    color = OnDark
+                    color = GoldLight
                 )
                 Text(
                     "Masukkan kode undangan untuk bergabung sebagai Muse eksternal. Kode diperiksa lewat hash di server, jadi undangan yang dibuat di perangkat lain juga bisa dipakai.",
@@ -125,9 +126,9 @@ fun InvitesScreen(vm: KantorViewModel) {
                         unfocusedPlaceholderColor = OnDarkMuted,
                         focusedContainerColor = CardSurface,
                         unfocusedContainerColor = CardSurface,
-                        focusedBorderColor = BrandAmber,
+                        focusedBorderColor = Gold,
                         unfocusedBorderColor = Color(0xFF4A6076),
-                        cursorColor = BrandAmber
+                        cursorColor = Gold
                     )
                 )
                 Spacer(Modifier.height(8.dp))
@@ -176,7 +177,7 @@ fun InviteCard(invite: Invite, onCopy: () -> Unit) {
             Text(
                 "Kode: ${invite.code}",
                 style = MaterialTheme.typography.titleMedium,
-                color = BrandAmber,
+                color = Gold,
                 fontWeight = FontWeight.Bold,
                 fontSize = 18.sp
             )
@@ -200,7 +201,7 @@ fun InviteCard(invite: Invite, onCopy: () -> Unit) {
                 Icon(
                     Icons.Filled.ContentCopy,
                     contentDescription = "Salin kode",
-                    tint = BrandAmber
+                    tint = GoldLight
                 )
             }
         }

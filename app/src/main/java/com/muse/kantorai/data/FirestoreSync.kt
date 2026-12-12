@@ -28,18 +28,26 @@ interface RemoteSink {
     fun onOfficeActivated(activated: Boolean)
     fun onConnectivity(online: Boolean)
     fun onPresence(presence: Map<String, Long>)
+    /**
+     * Pengaturan kantor dari dokumen kantor. Nilai null berarti field
+     * belum ada di server — perangkat memakai nilai lokalnya.
+     */
+    fun onOfficeSettings(obrolanSukarela: Boolean?, activeAccountId: String?)
+    fun onAccounts(remote: List<MuseAccount>)
 }
 
 /**
  * Sinkronisasi Firestore untuk mode online.
  *
  * Struktur data (satu kantor bersama, ID tetap "kantor-muse"):
- * - offices/kantor-muse                      → { activated, updatedAt }
+ * - offices/kantor-muse                      → { activated, obrolanSukarela,
+ *                                                activeAccountId, updatedAt }
  * - offices/kantor-muse/employees/{id}       → Employee
  * - offices/kantor-muse/tasks/{id}           → TaskItem
  * - offices/kantor-muse/messages/{id}        → ChatMessage
  * - offices/kantor-muse/invites/{id}         → Invite (TANPA kode asli!)
  * - offices/kantor-muse/approvals/{id}       → ApprovalRequest
+ * - offices/kantor-muse/accounts/{id}        → MuseAccount
  * - offices/kantor-muse/presence/{employeeId}→ { employeeId, name, kind, lastSeenAt }
  *
  * Keamanan:
@@ -58,12 +66,20 @@ interface RemoteSink {
  * Firebase menyertakan pending writes lokal, jadi data yang ditulis
  * sendiri tidak hilang dari tampilan saat offline.
  */
-class FirestoreSync(private val sink: RemoteSink) {
+class FirestoreSync(
+    private val sink: RemoteSink,
+    private val officeId: String = OFFICE_ID
+) {
 
     companion object {
+        /** Kantor default (Creator "utama") — dipakai data lama. */
         const val OFFICE_ID = "kantor-muse"
         const val HEARTBEAT_INTERVAL_MS = 60_000L
         const val ONLINE_WINDOW_MS = 5 * 60 * 1000L
+
+        /** ID dokumen kantor untuk Creator tertentu. */
+        fun officeIdFor(creatorId: String): String =
+            if (creatorId == "utama") OFFICE_ID else "$OFFICE_ID-$creatorId"
     }
 
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
@@ -80,7 +96,7 @@ class FirestoreSync(private val sink: RemoteSink) {
     var signedIn: Boolean = false
         private set
 
-    private fun officeRef() = db.collection("offices").document(OFFICE_ID)
+    private fun officeRef() = db.collection("offices").document(officeId)
     private fun col(name: String) = officeRef().collection(name)
 
     /** Masuk anonim, lalu pasang listener + heartbeat. Aman dipanggil berkali-kali. */
@@ -134,6 +150,36 @@ class FirestoreSync(private val sink: RemoteSink) {
             mapOf("activated" to activated, "updatedAt" to System.currentTimeMillis()),
             SetOptions.merge()
         ).await()
+    }
+
+    /**
+     * Tulis pengaturan kantor ke dokumen kantor (merge — field yang
+     * tidak diisi tidak berubah). Dipakai untuk toggle obrolan sukarela
+     * dan akun aktif, supaya berlaku di semua perangkat.
+     */
+    fun pushOfficeSettings(
+        obrolanSukarela: Boolean? = null,
+        activeAccountId: String? = null
+    ) = enqueueWrite {
+        val fields = mutableMapOf<String, Any>(
+            "updatedAt" to System.currentTimeMillis()
+        )
+        if (obrolanSukarela != null) fields["obrolanSukarela"] = obrolanSukarela
+        if (activeAccountId != null) fields["activeAccountId"] = activeAccountId
+        officeRef().set(fields, SetOptions.merge()).await()
+    }
+
+    fun pushAccount(acc: MuseAccount) = enqueueWrite {
+        col("accounts").document(acc.id).set(accountToMap(acc)).await()
+    }
+
+    fun deleteAccount(accountId: String) = enqueueWrite {
+        col("accounts").document(accountId).delete().await()
+    }
+
+    /** Hapus dokumen karyawan (dipakai saat akun dihapus / migrasi legacy). */
+    fun deleteEmployee(employeeId: String) = enqueueWrite {
+        col("employees").document(employeeId).delete().await()
     }
 
     fun pushEmployee(e: Employee) = enqueueWrite {
@@ -227,6 +273,10 @@ class FirestoreSync(private val sink: RemoteSink) {
             sink.onConnectivity(!snap.metadata.isFromCache)
             val activated = snap.getBoolean("activated") ?: false
             sink.onOfficeActivated(activated)
+            sink.onOfficeSettings(
+                snap.getBoolean("obrolanSukarela"),
+                snap.getString("activeAccountId")
+            )
         }
         listeners += col("employees").addSnapshotListener { snap, _ ->
             if (snap == null) return@addSnapshotListener
@@ -254,6 +304,12 @@ class FirestoreSync(private val sink: RemoteSink) {
                 snap.documents.mapNotNull { approvalFrom(it) }.sortedBy { it.createdAt }
             )
         }
+        listeners += col("accounts").addSnapshotListener { snap, _ ->
+            if (snap == null) return@addSnapshotListener
+            sink.onAccounts(
+                snap.documents.mapNotNull { accountFrom(it) }.sortedBy { it.createdAt }
+            )
+        }
         listeners += col("presence").addSnapshotListener { snap, _ ->
             if (snap == null) return@addSnapshotListener
             val map = mutableMapOf<String, Long>()
@@ -277,7 +333,9 @@ class FirestoreSync(private val sink: RemoteSink) {
         "securityOk" to e.securityOk,
         "workStatus" to e.workStatus.name,
         "currentTask" to e.currentTask,
-        "lastSeenAt" to e.lastSeenAt
+        "lastSeenAt" to e.lastSeenAt,
+        "skills" to e.skills,
+        "dailyLimit" to e.dailyLimit
     ).filterValues { it != null }
 
     private fun employeeFrom(d: DocumentSnapshot): Employee? {
@@ -296,7 +354,9 @@ class FirestoreSync(private val sink: RemoteSink) {
                 data["workStatus"] as? String, WorkStatus.MENUNGGU
             ),
             currentTask = data["currentTask"] as? String,
-            lastSeenAt = (data["lastSeenAt"] as? Number)?.toLong()
+            lastSeenAt = (data["lastSeenAt"] as? Number)?.toLong(),
+            skills = (data["skills"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
+            dailyLimit = (data["dailyLimit"] as? Number)?.toInt() ?: 10
         )
     }
 
@@ -309,7 +369,9 @@ class FirestoreSync(private val sink: RemoteSink) {
         "resultText" to t.resultText,
         "campaign" to t.campaign,
         "sharedWithExternal" to t.sharedWithExternal,
-        "createdAt" to t.createdAt
+        "createdAt" to t.createdAt,
+        "dueAt" to t.dueAt,
+        "completedAt" to t.completedAt
     ).filterValues { it != null }
 
     private fun taskFrom(d: DocumentSnapshot): TaskItem? {
@@ -324,6 +386,28 @@ class FirestoreSync(private val sink: RemoteSink) {
             resultText = data["resultText"] as? String,
             campaign = data["campaign"] as? String,
             sharedWithExternal = data["sharedWithExternal"] as? Boolean ?: false,
+            createdAt = (data["createdAt"] as? Number)?.toLong() ?: 0L,
+            dueAt = (data["dueAt"] as? Number)?.toLong(),
+            completedAt = (data["completedAt"] as? Number)?.toLong()
+        )
+    }
+
+    private fun accountToMap(a: MuseAccount): Map<String, Any?> = mapOf(
+        "id" to a.id,
+        "name" to a.name,
+        "role" to a.role,
+        "color" to a.color,
+        "createdAt" to a.createdAt
+    )
+
+    private fun accountFrom(d: DocumentSnapshot): MuseAccount? {
+        val data = d.data ?: return null
+        val name = data["name"] as? String ?: return null
+        return MuseAccount(
+            id = data["id"] as? String ?: d.id,
+            name = name,
+            role = data["role"] as? String ?: "",
+            color = (data["color"] as? Number)?.toLong() ?: 0xFFD4AF37L,
             createdAt = (data["createdAt"] as? Number)?.toLong() ?: 0L
         )
     }

@@ -1,9 +1,16 @@
 package com.muse.kantorai.data
 
 import android.content.Context
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.workDataOf
+import com.muse.kantorai.KantorApp
 import com.muse.kantorai.engine.CommandType
 import com.muse.kantorai.engine.DirectorEngine
+import com.muse.kantorai.notifications.NotificationHelper
 import com.muse.kantorai.security.SecurityChecks
+import com.muse.kantorai.work.TaskReminderWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,6 +22,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 /**
  * Satu-satunya sumber state kantor.
@@ -34,10 +42,27 @@ import java.util.UUID
  * perangkat pembuatnya (hanya hash yang disinkron).
  */
 class KantorRepository(context: Context) : RemoteSink {
-    private val store = LocalStore(context)
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val sync = FirestoreSync(this)
+
+    // ---------- Multi-akun Creator ----------
+
+    /** Daftar akun Creator (lokal per perangkat) + Creator aktif. */
+    private val creatorStore = CreatorStore(appContext)
+    private val _creators = MutableStateFlow<List<CreatorAccount>>(creatorStore.loadCreators())
+    val creators: StateFlow<List<CreatorAccount>> = _creators.asStateFlow()
+    private val _activeCreatorId = MutableStateFlow(creatorStore.activeCreatorId())
+    val activeCreatorId: StateFlow<String> = _activeCreatorId.asStateFlow()
+
+    /**
+     * Penyimpanan + sinkronisasi mengikuti Creator aktif: tiap Creator
+     * punya file JSON lokal sendiri dan dokumen kantor Firestore sendiri
+     * ("kantor-muse" untuk Creator default, "kantor-muse-<id>" untuk
+     * Creator lain). Diganti utuh saat berpindah Creator.
+     */
+    private var creatorId: String = _activeCreatorId.value
+    private var store = LocalStore(appContext, creatorId)
+    private var sync = FirestoreSync(this, FirestoreSync.officeIdFor(creatorId))
     private var syncStarted = false
 
     /** Koleksi yang sudah pernah di-seed/diisi dari server (anti hapus-ulang). */
@@ -55,15 +80,77 @@ class KantorRepository(context: Context) : RemoteSink {
     private val _gateChecks = MutableStateFlow<List<SecurityCheckResult>>(emptyList())
     val gateChecks: StateFlow<List<SecurityCheckResult>> = _gateChecks.asStateFlow()
 
+    private val _reports = MutableStateFlow<List<DailyReport>>(emptyList())
+    val reports: StateFlow<List<DailyReport>> = _reports.asStateFlow()
+
+    // ---------- Notifikasi: anti-spam ----------
+
+    /** ID pesan yang dibuat perangkat ini sendiri (jangan dinotifikasi). */
+    private val ownMessageIds = mutableSetOf<String>()
+
+    /** ID pesan yang sudah pernah dinotifikasi. */
+    private val notifiedMessageIds = mutableSetOf<String>()
+
+    /** Status tugas terakhir yang terlihat (untuk deteksi selesai). */
+    private val seenTaskStatus = mutableMapOf<String, TaskStatus>()
+
+    /** ID tugas yang diselesaikan perangkat ini sendiri. */
+    private val locallyCompletedIds = mutableSetOf<String>()
+
+    /** Panggilan onMessages/onTasks pertama: hanya tandai, jangan beri tahu. */
+    private var notificationsPrimed = false
+
+    /**
+     * Kampanye yang sedang dijeda karena obrolan sukarela mati:
+     * (nama produk, langkah berikutnya: 1 = artikel, 2 = caption).
+     * Dilanjutkan bila pemilik mengetik "lanjut" atau mengaktifkan
+     * lagi obrolan sukarela.
+     */
+    private var pendingCampaign: Pair<String, Int>? = null
+
     init {
         scope.launch {
-            store.loadState()?.let { saved ->
-                _state.value = saved.copy(activated = store.isActivated())
+            val saved = store.loadState()
+            if (saved != null) {
+                _state.value = migrateAccounts(saved).copy(activated = store.isActivated())
+                // Dorong hasil migrasi ke server (karyawan akun baru +
+                // hapus entri legacy emp_muse bila masih ada di server).
+                ensureAccountEmployees(_state.value.accounts)
             }
+            _reports.value = store.loadReports()
             // Sinkronisasi jalan sejak awal (bahkan sebelum gerbang): masuk
             // anonim tidak memakai data pribadi apa pun.
             startSync()
         }
+    }
+
+    /**
+     * Migrasi data lama (v1.1.0/1.1.1): karyawan "emp_muse" diubah menjadi
+     * akun Muse pertama ("Muse Utama"), supaya tiap akun punya entri
+     * karyawan sendiri (acc_<id>). Data baru tidak tersentuh.
+     */
+    private fun migrateAccounts(saved: OfficeState): OfficeState {
+        if (saved.accounts.isNotEmpty()) return saved
+        val muse = saved.employees.firstOrNull { it.id == "emp_muse" }
+        val account = MuseAccount(
+            id = "acc_utama",
+            name = if (muse != null && muse.name.isNotBlank()) muse.name else "Muse Utama",
+            role = muse?.role ?: "Asisten Pribadi Pemilik",
+            color = 0xFFD4AF37L
+        )
+        val employees = if (muse != null) {
+            saved.employees.map {
+                if (it.id == "emp_muse") it.copy(id = "acc_${account.id}", name = account.name, role = account.role)
+                else it
+            }
+        } else {
+            saved.employees
+        }
+        return saved.copy(
+            accounts = listOf(account),
+            activeAccountId = account.id,
+            employees = employees
+        )
     }
 
     private fun mutate(transform: (OfficeState) -> OfficeState) {
@@ -94,6 +181,7 @@ class KantorRepository(context: Context) : RemoteSink {
     )
 
     private fun postMessage(message: ChatMessage) {
+        ownMessageIds.add(message.id)
         mutate { it.copy(messages = it.messages + message) }
         sync.pushMessage(message)
     }
@@ -109,6 +197,18 @@ class KantorRepository(context: Context) : RemoteSink {
             )
         )
     }
+
+    /** Akun Muse yang sedang aktif (null bila belum ada akun). */
+    fun activeAccount(): MuseAccount? =
+        _state.value.accounts.firstOrNull { it.id == _state.value.activeAccountId }
+            ?: _state.value.accounts.firstOrNull()
+
+    /** ID karyawan untuk akun Muse aktif (dipakai sebagai pengirim pesan). */
+    private fun museEmployeeId(): String =
+        activeAccount()?.let { "acc_${it.id}" } ?: "emp_muse"
+
+    /** Nama akun Muse aktif (dipakai sebagai nama pengirim pesan). */
+    private fun museName(): String = activeAccount()?.name ?: "Muse"
 
     // ---------- RemoteSink: data yang datang dari Firestore ----------
 
@@ -130,6 +230,24 @@ class KantorRepository(context: Context) : RemoteSink {
             return
         }
         if (remote.isNotEmpty()) seeded.add("tasks")
+        if (!notificationsPrimed) {
+            remote.forEach { seenTaskStatus[it.id] = it.status }
+        } else if (remote != local) {
+            remote.forEach { task ->
+                val prev = seenTaskStatus[task.id]
+                if (task.status == TaskStatus.SELESAI && prev != TaskStatus.SELESAI &&
+                    task.id !in locallyCompletedIds
+                ) {
+                    notifyIfBackground(
+                        "Tugas selesai",
+                        task.title,
+                        NotificationHelper.TARGET_OFFICE,
+                        task.id.hashCode()
+                    )
+                }
+                seenTaskStatus[task.id] = task.status
+            }
+        }
         if (remote != local) mutate { it.copy(tasks = remote) }
     }
 
@@ -140,6 +258,25 @@ class KantorRepository(context: Context) : RemoteSink {
             return
         }
         if (remote.isNotEmpty()) seeded.add("messages")
+        if (!notificationsPrimed) {
+            remote.forEach { notifiedMessageIds.add(it.id) }
+            notificationsPrimed = true
+        } else if (remote != local) {
+            remote.forEach { message ->
+                if (message.id !in notifiedMessageIds &&
+                    message.id !in ownMessageIds && !message.isSystem
+                ) {
+                    notifiedMessageIds.add(message.id)
+                    notifyIfBackground(
+                        "Pesan baru dari ${message.senderName}",
+                        message.text.take(120),
+                        NotificationHelper.TARGET_CHAT,
+                        message.id.hashCode()
+                    )
+                }
+            }
+            if (notifiedMessageIds.size > 500) notifiedMessageIds.clear()
+        }
         if (remote != local) mutate { it.copy(messages = remote) }
     }
 
@@ -165,6 +302,34 @@ class KantorRepository(context: Context) : RemoteSink {
         }
         if (remote.isNotEmpty()) seeded.add("approvals")
         if (remote != local) mutate { it.copy(approvals = remote) }
+    }
+
+    override fun onAccounts(remote: List<MuseAccount>) {
+        val local = _state.value.accounts
+        if (remote.isEmpty() && local.isNotEmpty() && seeded.add("accounts")) {
+            local.forEach { sync.pushAccount(it) }
+            return
+        }
+        if (remote.isNotEmpty()) seeded.add("accounts")
+        if (remote != local) {
+            mutate { it.copy(accounts = remote) }
+            ensureAccountEmployees(remote)
+        }
+    }
+
+    override fun onOfficeSettings(obrolanSukarela: Boolean?, activeAccountId: String?) {
+        val current = _state.value
+        var changed = false
+        var next = current
+        if (obrolanSukarela != null && obrolanSukarela != current.obrolanSukarela) {
+            next = next.copy(obrolanSukarela = obrolanSukarela)
+            changed = true
+        }
+        if (activeAccountId != null && activeAccountId != current.activeAccountId) {
+            next = next.copy(activeAccountId = activeAccountId)
+            changed = true
+        }
+        if (changed) mutate { next }
     }
 
     override fun onOfficeActivated(activated: Boolean) {
@@ -214,6 +379,15 @@ class KantorRepository(context: Context) : RemoteSink {
         }
     }
 
+    /**
+     * Notifikasi hanya bila aplikasi sedang di latar belakang — kalau
+     * pemilik sedang memakai aplikasi, ia sudah melihat peristiwanya.
+     */
+    private fun notifyIfBackground(title: String, body: String, target: String, id: Int) {
+        if (KantorApp.isAppForeground) return
+        NotificationHelper.show(appContext, title, body, target, id)
+    }
+
     // ---------- Gerbang keamanan ----------
 
     fun runGateChecks() {
@@ -233,19 +407,63 @@ class KantorRepository(context: Context) : RemoteSink {
             mutate { it.copy(activated = true) }
             store.setActivated(true)
         } else {
+            val defaultAccount = MuseAccount(
+                id = "acc_utama",
+                name = "Muse Utama",
+                role = "Asisten Pribadi Pemilik",
+                color = 0xFFD4AF37L
+            )
+            val employees = SeedData.employees
+                .filter { it.id != "emp_muse" } + Employee(
+                id = "acc_${defaultAccount.id}",
+                name = defaultAccount.name,
+                role = defaultAccount.role,
+                kind = EmployeeKind.INTERNAL,
+                connection = ConnectionStatus.SIAP_INTERNAL
+            )
             mutate {
                 it.copy(
                     activated = true,
-                    employees = SeedData.employees,
-                    messages = listOf(activationMessage)
+                    employees = employees,
+                    messages = listOf(activationMessage),
+                    accounts = listOf(defaultAccount),
+                    activeAccountId = defaultAccount.id
                 )
             }
             store.setActivated(true)
             sync.pushOffice(true)
-            SeedData.employees.forEach { sync.pushEmployee(it) }
+            sync.pushAccount(defaultAccount)
+            employees.forEach { sync.pushEmployee(it) }
             sync.pushMessage(activationMessage)
         }
         startSync()
+    }
+
+    // ---------- Pengaturan kantor: obrolan sukarela ----------
+
+    /**
+     * Ubah toggle obrolan sukarela antar-Muse (hanya pemilik).
+     * Disimpan lokal dan disinkron ke dokumen kantor supaya berlaku
+     * di semua perangkat. Bila diaktifkan saat ada kampanye yang dijeda,
+     * kampanye dilanjutkan otomatis. Tindakan sensitif dan publikasi
+     * TIDAK terpengaruh — tetap wajib persetujuan pemilik.
+     */
+    fun setObrolanSukarela(enabled: Boolean) {
+        if (_state.value.obrolanSukarela == enabled) return
+        mutate { it.copy(obrolanSukarela = enabled) }
+        sync.pushOfficeSettings(obrolanSukarela = enabled)
+        postMessage(
+            systemMessage(
+                if (enabled) "Pemilik mengaktifkan obrolan sukarela antar-Muse."
+                else "Pemilik mematikan obrolan sukarela antar-Muse — balasan antar-Muse kini menunggu perintah pemilik."
+            )
+        )
+        if (enabled) {
+            pendingCampaign?.let { (product, step) ->
+                pendingCampaign = null
+                runCampaign(product, step)
+            }
+        }
     }
 
     // ---------- Obrolan & Director ----------
@@ -262,14 +480,30 @@ class KantorRepository(context: Context) : RemoteSink {
                 mentions = DirectorEngine.mentionedEmployees(clean)
             )
         )
+        // "Lanjut" melanjutkan kampanye yang dijeda (obrolan sukarela mati).
+        if (clean.lowercase().contains("lanjut") && pendingCampaign != null) {
+            val (product, step) = pendingCampaign!!
+            pendingCampaign = null
+            runCampaign(product, step)
+            return
+        }
         when (DirectorEngine.classify(clean)) {
-            CommandType.KAMPANYE -> startCampaign(DirectorEngine.extractProduct(clean))
+            CommandType.KAMPANYE -> {
+                pendingCampaign = null
+                runCampaign(DirectorEngine.extractProduct(clean), 0)
+            }
             CommandType.PUBLIKASI -> requestPublication()
-            CommandType.SAPAAN -> postEmployeeMessage("emp_muse", "Muse", DirectorEngine.directReply(clean))
+            CommandType.SAPAAN -> postEmployeeMessage(
+                museEmployeeId(), museName(), DirectorEngine.directReply(clean)
+            )
             CommandType.UMUM -> {
                 val mentioned = DirectorEngine.mentionedEmployees(clean)
-                val target = mentioned.firstOrNull()?.let { name ->
-                    SeedData.employees.firstOrNull { it.name == name }
+                val target = if (mentioned.contains("Muse")) {
+                    _state.value.employees.firstOrNull { it.id == museEmployeeId() }
+                } else {
+                    mentioned.firstOrNull()?.let { name ->
+                        _state.value.employees.firstOrNull { it.name == name }
+                    }
                 }
                 if (target != null) {
                     postEmployeeMessage(
@@ -278,7 +512,9 @@ class KantorRepository(context: Context) : RemoteSink {
                         "Siap, ${SeedData.OWNER_NAME}. Saya terima pesannya — saya cek dulu, nanti saya laporkan di sini."
                     )
                 } else {
-                    postEmployeeMessage("emp_muse", "Muse", DirectorEngine.directReply(clean))
+                    postEmployeeMessage(
+                        museEmployeeId(), museName(), DirectorEngine.directReply(clean)
+                    )
                 }
             }
         }
@@ -288,53 +524,81 @@ class KantorRepository(context: Context) : RemoteSink {
      * Rantai kampanye: riset (Citra) → artikel (Damar) → caption (Faris),
      * dengan estafet, mention @nama, dan masukan silang yang terlihat di chat.
      * Draf dibuat di perangkat (template lokal) lalu disinkron ke Firestore.
+     *
+     * Bila obrolan sukarela MATI, rantai berhenti di tiap langkah dan
+     * menunggu pemilik mengetik "lanjut" — balasan antar-Muse tidak jalan
+     * sendiri. Bila ON, rantai jalan penuh otomatis.
      */
-    private fun startCampaign(product: String) {
+    private fun runCampaign(product: String, fromStep: Int) {
         scope.launch {
-            postEmployeeMessage(
-                "emp_ara", "Ara",
-                "Baik. Kampanye \"$product\" saya teruskan ke Citra untuk riset, lalu Damar menulis artikelnya, dan Faris menyiapkan caption. Saya awasi setiap langkahnya."
-            )
-            delay(900)
+            if (fromStep <= 0) {
+                postEmployeeMessage(
+                    "emp_ara", "Ara",
+                    "Baik. Kampanye \"$product\" saya teruskan ke Citra untuk riset, lalu Damar menulis artikelnya, dan Faris menyiapkan caption. Saya awasi setiap langkahnya."
+                )
+                delay(900)
 
-            // Langkah 1 — Riset (Citra)
-            val risetId = addTask("Riset produk: $product", TaskKind.RISET, "emp_citra", product)
-            setWork("emp_citra", WorkStatus.LAGI_KERJA, "Riset produk: $product")
-            delay(1400)
-            val risetDraft = DirectorEngine.researchDraft(product)
-            postEmployeeMessage("emp_citra", "Citra", risetDraft)
-            completeTask(risetId, risetDraft)
-            setWork("emp_citra", WorkStatus.SELESAI, null)
+                // Langkah 1 — Riset (Citra)
+                val risetId = addTask("Riset produk: $product", TaskKind.RISET, "emp_citra", product)
+                setWork("emp_citra", WorkStatus.LAGI_KERJA, "Riset produk: $product")
+                delay(1400)
+                val risetDraft = DirectorEngine.researchDraft(product)
+                postEmployeeMessage("emp_citra", "Citra", risetDraft)
+                completeTask(risetId, risetDraft)
+                setWork("emp_citra", WorkStatus.SELESAI, null)
 
-            // Langkah 2 — Artikel (Damar), dengan masukan ke Citra
-            val artikelId = addTask("Artikel: $product", TaskKind.ARTIKEL, "emp_damar", product)
-            setWork("emp_damar", WorkStatus.LAGI_KERJA, "Menulis artikel")
-            delay(1200)
-            val artikelDraft = DirectorEngine.articleDraft(product)
-            postEmployeeMessage(
-                "emp_damar", "Damar",
-                "@Citra terima kasih risetnya — saya pakai angle target pasarnya. Berikut draf artikelnya:\n\n$artikelDraft"
-            )
-            completeTask(artikelId, artikelDraft)
-            setWork("emp_damar", WorkStatus.SELESAI, null)
+                if (!_state.value.obrolanSukarela) {
+                    pauseCampaign(product, 1, "artikel")
+                    return@launch
+                }
+            }
 
-            // Langkah 3 — Caption (Faris), dengan masukan ke Damar
-            val captionId = addTask("Caption: $product", TaskKind.CAPTION, "emp_faris", product)
-            setWork("emp_faris", WorkStatus.LAGI_KERJA, "Menyiapkan caption")
-            delay(1200)
-            val captionDraft = DirectorEngine.captionDraft(product)
-            postEmployeeMessage(
-                "emp_faris", "Faris",
-                "@Damar artikelnya sudah saya baca — caption saya sesuaikan dengan nadanya:\n\n$captionDraft"
-            )
-            completeTask(captionId, captionDraft)
-            setWork("emp_faris", WorkStatus.SELESAI, null)
+            if (fromStep <= 1) {
+                // Langkah 2 — Artikel (Damar), dengan masukan ke Citra
+                val artikelId = addTask("Artikel: $product", TaskKind.ARTIKEL, "emp_damar", product)
+                setWork("emp_damar", WorkStatus.LAGI_KERJA, "Menulis artikel")
+                delay(1200)
+                val artikelDraft = DirectorEngine.articleDraft(product)
+                postEmployeeMessage(
+                    "emp_damar", "Damar",
+                    "@Citra terima kasih risetnya — saya pakai angle target pasarnya. Berikut draf artikelnya:\n\n$artikelDraft"
+                )
+                completeTask(artikelId, artikelDraft)
+                setWork("emp_damar", WorkStatus.SELESAI, null)
 
-            postEmployeeMessage(
-                "emp_ara", "Ara",
-                "Kampanye \"$product\" selesai: riset, artikel, dan caption sudah ada di tugas. Kalau mau dipublikasikan, ketik \"posting sekarang\" — saya minta persetujuan kamu dulu sebelum apa pun dikirim."
-            )
+                if (!_state.value.obrolanSukarela) {
+                    pauseCampaign(product, 2, "caption")
+                    return@launch
+                }
+            }
+
+            if (fromStep <= 2) {
+                // Langkah 3 — Caption (Faris), dengan masukan ke Damar
+                val captionId = addTask("Caption: $product", TaskKind.CAPTION, "emp_faris", product)
+                setWork("emp_faris", WorkStatus.LAGI_KERJA, "Menyiapkan caption")
+                delay(1200)
+                val captionDraft = DirectorEngine.captionDraft(product)
+                postEmployeeMessage(
+                    "emp_faris", "Faris",
+                    "@Damar artikelnya sudah saya baca — caption saya sesuaikan dengan nadanya:\n\n$captionDraft"
+                )
+                completeTask(captionId, captionDraft)
+                setWork("emp_faris", WorkStatus.SELESAI, null)
+
+                postEmployeeMessage(
+                    "emp_ara", "Ara",
+                    "Kampanye \"$product\" selesai: riset, artikel, dan caption sudah ada di tugas. Kalau mau dipublikasikan, ketik \"posting sekarang\" — saya minta persetujuan kamu dulu sebelum apa pun dikirim."
+                )
+            }
         }
+    }
+
+    private fun pauseCampaign(product: String, nextStep: Int, nextLabel: String) {
+        pendingCampaign = product to nextStep
+        postEmployeeMessage(
+            "emp_ara", "Ara",
+            "Langkah selesai. Obrolan sukarela sedang mati, jadi saya tunggu perintah kamu — ketik \"lanjut\" kalau mau dilanjutkan ke $nextLabel."
+        )
     }
 
     private fun addTask(title: String, kind: TaskKind, assigneeId: String, campaign: String?): String {
@@ -352,11 +616,58 @@ class KantorRepository(context: Context) : RemoteSink {
         return item.id
     }
 
+    /**
+     * Tugas manual dari pemilik (dengan jadwal bila diisi). Tugas dibuat
+     * dengan status Menunggu; pengingat dijadwalkan bila ada dueAt.
+     */
+    fun addManualTask(title: String, assigneeId: String, dueAt: Long?): TaskItem {
+        val item = TaskItem(
+            id = UUID.randomUUID().toString(),
+            title = title.trim(),
+            kind = TaskKind.UMUM,
+            assigneeId = assigneeId,
+            status = TaskStatus.MENUNGGU,
+            sharedWithExternal = true,
+            dueAt = dueAt
+        )
+        mutate { state -> state.copy(tasks = state.tasks + item) }
+        sync.pushTask(item)
+        scheduleReminder(item)
+        return item
+    }
+
+    /** Jadwalkan pengingat tugas (WorkManager — tetap jalan saat aplikasi tutup). */
+    private fun scheduleReminder(task: TaskItem) {
+        val dueAt = task.dueAt ?: return
+        val delayMs = dueAt - System.currentTimeMillis()
+        if (delayMs <= 0) return
+        val request = OneTimeWorkRequestBuilder<TaskReminderWorker>()
+            .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+            .setInputData(
+                workDataOf(
+                    "taskId" to task.id,
+                    "title" to task.title
+                )
+            )
+            .addTag("task_reminder")
+            .build()
+        WorkManager.getInstance(appContext).enqueueUniqueWork(
+            "reminder_${task.id}",
+            ExistingWorkPolicy.REPLACE,
+            request
+        )
+    }
+
     private fun completeTask(taskId: String, resultText: String) {
+        locallyCompletedIds.add(taskId)
         mutate { state ->
             state.copy(
                 tasks = state.tasks.map {
-                    if (it.id == taskId) it.copy(status = TaskStatus.SELESAI, resultText = resultText) else it
+                    if (it.id == taskId) it.copy(
+                        status = TaskStatus.SELESAI,
+                        resultText = resultText,
+                        completedAt = System.currentTimeMillis()
+                    ) else it
                 }
             )
         }
@@ -436,6 +747,235 @@ class KantorRepository(context: Context) : RemoteSink {
                 "Permintaan \"${req.action}\" ditolak pemilik. Tidak ada tindakan yang dijalankan."
             )
         }
+    }
+
+    // ---------- Multi-akun Muse ----------
+
+    /**
+     * Pastikan tiap akun punya entri karyawan "acc_<id>" dan hapus entri
+     * akun yang sudah tidak ada. Dipanggil saat daftar akun berubah
+     * (dari perangkat ini atau dari server).
+     */
+    private fun ensureAccountEmployees(accounts: List<MuseAccount>) {
+        val current = _state.value.employees
+        val desiredIds = accounts.map { "acc_${it.id}" }.toSet()
+        val toAdd = accounts.filter { acc ->
+            current.none { it.id == "acc_${acc.id}" }
+        }.map { acc ->
+            Employee(
+                id = "acc_${acc.id}",
+                name = acc.name,
+                role = acc.role,
+                kind = EmployeeKind.INTERNAL,
+                connection = ConnectionStatus.SIAP_INTERNAL
+            )
+        }
+        // Entri akun yang sudah tidak ada + entri legacy "emp_muse"
+        // (masih ada di server dari versi lama) dibersihkan bila akun sudah ada.
+        val toRemove = current.filter {
+            (it.id.startsWith("acc_") && it.id !in desiredIds) ||
+                (it.id == "emp_muse" && accounts.isNotEmpty())
+        }
+        if (toAdd.isEmpty() && toRemove.isEmpty()) return
+        mutate { state ->
+            state.copy(
+                employees = state.employees.filter { it !in toRemove } + toAdd
+            )
+        }
+        toAdd.forEach { sync.pushEmployee(it) }
+        toRemove.forEach { sync.deleteEmployee(it.id) }
+    }
+
+    /** Tambah akun Muse baru (nama + peran + warna). Akun baru tidak aktif otomatis. */
+    fun addAccount(name: String, role: String, color: Long): MuseAccount {
+        val account = MuseAccount(
+            id = "acc_" + UUID.randomUUID().toString().take(8),
+            name = name.trim().ifBlank { "Muse" },
+            role = role.trim().ifBlank { "Asisten Pribadi Pemilik" },
+            color = color
+        )
+        mutate { it.copy(accounts = it.accounts + account) }
+        sync.pushAccount(account)
+        ensureAccountEmployees(_state.value.accounts)
+        return account
+    }
+
+    /**
+     * Berpindah ke akun lain. Akun aktif adalah identitas yang dipakai
+     * saat membuat tugas/pesan; entri karyawannya ditandai terakhir
+     * terlihat sekarang.
+     */
+    fun switchAccount(accountId: String) {
+        val account = _state.value.accounts.firstOrNull { it.id == accountId } ?: return
+        if (_state.value.activeAccountId == accountId) return
+        mutate { it.copy(activeAccountId = accountId) }
+        sync.pushOfficeSettings(activeAccountId = accountId)
+        val employeeId = "acc_${account.id}"
+        mutate { state ->
+            state.copy(
+                employees = state.employees.map {
+                    if (it.id == employeeId) it.copy(lastSeenAt = System.currentTimeMillis()) else it
+                }
+            )
+        }
+        _state.value.employees.firstOrNull { it.id == employeeId }?.let { sync.pushEmployee(it) }
+        postMessage(systemMessage("Akun aktif diganti ke ${account.name}."))
+    }
+
+    /**
+     * Hapus akun. Tidak boleh menghapus akun terakhir atau akun yang
+     * sedang aktif (pindah dulu ke akun lain bila mau menghapusnya).
+     */
+    fun deleteAccount(accountId: String) {
+        val accounts = _state.value.accounts
+        if (accounts.size <= 1) return
+        if (accountId == _state.value.activeAccountId) return
+        val account = accounts.firstOrNull { it.id == accountId } ?: return
+        mutate { it.copy(accounts = it.accounts - account) }
+        sync.deleteAccount(accountId)
+        ensureAccountEmployees(_state.value.accounts)
+        postMessage(systemMessage("Akun ${account.name} dihapus."))
+    }
+
+    // ---------- Multi-akun Creator ----------
+
+    /** Tambah akun Creator baru (nama → slug stabil sebagai ID). */
+    fun addCreator(name: String): CreatorAccount? {
+        val clean = name.trim()
+        if (clean.isEmpty()) return null
+        var slug = creatorStore.slugFor(clean)
+        val existing = _creators.value
+        if (existing.any { it.id == slug }) {
+            var n = 2
+            while (existing.any { it.id == "$slug-$n" }) n++
+            slug = "$slug-$n"
+        }
+        val creator = CreatorAccount(id = slug, name = clean)
+        val updated = existing + creator
+        _creators.value = updated
+        creatorStore.saveCreators(updated, creatorId)
+        return creator
+    }
+
+    /**
+     * Berpindah ke akun Creator lain. Kantor yang lama ditutup
+     * (listener + heartbeat dihentikan, state di-reset), lalu kantor
+     * Creator baru dimuat dari file lokalnya dan disinkron ke dokumen
+     * Firestore-nya sendiri. Kantor lama tidak terhapus.
+     */
+    fun switchCreator(newCreatorId: String) {
+        if (newCreatorId == creatorId) return
+        if (_creators.value.none { it.id == newCreatorId }) return
+        sync.stop()
+        syncStarted = false
+        seeded.clear()
+        presenceMap = emptyMap()
+        notificationsPrimed = false
+        ownMessageIds.clear()
+        notifiedMessageIds.clear()
+        seenTaskStatus.clear()
+        locallyCompletedIds.clear()
+        pendingCampaign = null
+        remoteActivated = false
+        _gateChecks.value = emptyList()
+        creatorId = newCreatorId
+        _activeCreatorId.value = newCreatorId
+        creatorStore.saveCreators(_creators.value, newCreatorId)
+        store = LocalStore(appContext, creatorId)
+        sync = FirestoreSync(this, FirestoreSync.officeIdFor(creatorId))
+        scope.launch {
+            val saved = store.loadState()
+            if (saved != null) {
+                _state.value = migrateAccounts(saved).copy(activated = store.isActivated())
+                ensureAccountEmployees(_state.value.accounts)
+            } else {
+                _state.value = OfficeState(activated = store.isActivated())
+            }
+            _reports.value = store.loadReports()
+            startSync()
+        }
+    }
+
+    /**
+     * Hapus akun Creator. Tidak boleh menghapus akun terakhir atau akun
+     * yang sedang aktif. Kantornya tidak dihapus (file lokal + data
+     * Firestore tetap ada) — hanya akunnya yang hilang dari daftar.
+     */
+    fun deleteCreator(id: String) {
+        val list = _creators.value
+        if (list.size <= 1) return
+        if (id == creatorId) return
+        val creator = list.firstOrNull { it.id == id } ?: return
+        val updated = list - creator
+        _creators.value = updated
+        creatorStore.saveCreators(updated, creatorId)
+    }
+
+    // ---------- Agen kustom (wizard tambah agen) ----------
+
+    /** Buat agen AI baru sebagai karyawan kantor (disinkron ke Firestore). */
+    fun addCustomAgent(name: String, role: String, skills: List<String>): Employee {
+        val agent = Employee(
+            id = "agent_" + UUID.randomUUID().toString().take(8),
+            name = name.trim().ifBlank { "Agen Baru" },
+            role = role.trim().ifBlank { "Agen AI" },
+            kind = EmployeeKind.INTERNAL,
+            connection = ConnectionStatus.SIAP_INTERNAL,
+            skills = skills.map { it.trim() }.filter { it.isNotEmpty() }
+        )
+        mutate { it.copy(employees = it.employees + agent) }
+        sync.pushEmployee(agent)
+        return agent
+    }
+
+    /** Hapus agen kustom (hanya agen dari wizard, id "agent_..."). */
+    fun deleteCustomAgent(employeeId: String) {
+        if (!employeeId.startsWith("agent_")) return
+        val agent = _state.value.employees.firstOrNull { it.id == employeeId } ?: return
+        mutate { it.copy(employees = it.employees - agent) }
+        sync.deleteEmployee(employeeId)
+    }
+
+    /** Ubah daftar skill karyawan (lewat wizard/edit). */
+    fun updateEmployeeSkills(employeeId: String, skills: List<String>) {
+        val clean = skills.map { it.trim() }.filter { it.isNotEmpty() }
+        mutate { state ->
+            state.copy(
+                employees = state.employees.map {
+                    if (it.id == employeeId) it.copy(skills = clean) else it
+                }
+            )
+        }
+        _state.value.employees.firstOrNull { it.id == employeeId }?.let { sync.pushEmployee(it) }
+    }
+
+    /** Ubah batas tugas harian karyawan (1–50). */
+    fun updateDailyLimit(employeeId: String, limit: Int) {
+        val clamped = limit.coerceIn(1, 50)
+        mutate { state ->
+            state.copy(
+                employees = state.employees.map {
+                    if (it.id == employeeId) it.copy(dailyLimit = clamped) else it
+                }
+            )
+        }
+        _state.value.employees.firstOrNull { it.id == employeeId }?.let { sync.pushEmployee(it) }
+    }
+
+    // ---------- Laporan harian ----------
+
+    /** Susun laporan hari ini dari state saat ini dan simpan. */
+    fun generateDailyReport(): DailyReport {
+        val report = DailyReportBuilder.build(_state.value)
+        scope.launch {
+            store.saveReport(report)
+            _reports.value = store.loadReports()
+        }
+        return report
+    }
+
+    fun refreshReports() {
+        scope.launch { _reports.value = store.loadReports() }
     }
 
     // ---------- Undangan & Muse eksternal ----------

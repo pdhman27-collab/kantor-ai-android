@@ -19,7 +19,7 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledIconButtonDefaults
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -46,10 +46,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.muse.kantorai.data.ChatMessage
 import com.muse.kantorai.data.SeedData
 import com.muse.kantorai.ui.KantorViewModel
-import com.muse.kantorai.ui.theme.BrandAmber
-import com.muse.kantorai.ui.theme.BrandTeal
 import com.muse.kantorai.ui.theme.BrandTealDark
 import com.muse.kantorai.ui.theme.CardSurface
+import com.muse.kantorai.ui.theme.Gold
+import com.muse.kantorai.ui.theme.GoldBorder
+import com.muse.kantorai.ui.theme.GoldLight
 import com.muse.kantorai.ui.theme.KantorBackground
 import com.muse.kantorai.ui.theme.OnDark
 import com.muse.kantorai.ui.theme.OnDarkMuted
@@ -103,7 +104,8 @@ fun ChatScreen(vm: KantorViewModel) {
                         colors = SuggestionChipDefaults.suggestionChipColors(
                             containerColor = CardSurface,
                             labelColor = OnDark
-                        )
+                        ),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, GoldBorder)
                     )
                 }
             }
@@ -127,9 +129,9 @@ fun ChatScreen(vm: KantorViewModel) {
                         unfocusedPlaceholderColor = OnDarkMuted,
                         focusedContainerColor = CardSurface,
                         unfocusedContainerColor = CardSurface,
-                        focusedBorderColor = BrandAmber,
+                        focusedBorderColor = Gold,
                         unfocusedBorderColor = Color(0xFF4A6076),
-                        cursorColor = BrandAmber
+                        cursorColor = Gold
                     )
                 )
                 Spacer(Modifier.width(8.dp))
@@ -139,9 +141,9 @@ fun ChatScreen(vm: KantorViewModel) {
                         text = ""
                     },
                     enabled = text.isNotBlank(),
-                    colors = FilledIconButtonDefaults.filledIconButtonColors(
-                        containerColor = BrandTeal,
-                        contentColor = Color.White,
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = Gold,
+                        contentColor = Color(0xFF241A05),
                         disabledContainerColor = Color(0xFF3A4A5E),
                         disabledContentColor = Color(0xFF8FA3B8)
                     )
@@ -181,11 +183,11 @@ fun MessageBubble(message: ChatMessage) {
                     Text(
                         message.senderName,
                         style = MaterialTheme.typography.labelLarge,
-                        color = BrandTeal
+                        color = GoldLight
                     )
                 }
                 Text(
-                    annotatedWithMentions(message.text, BrandAmber),
+                    annotatedWithMentions(message.text, GoldLight),
                     style = MaterialTheme.typography.bodyMedium,
                     color = OnDark
                 )

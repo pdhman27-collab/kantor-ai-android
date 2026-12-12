@@ -1,6 +1,8 @@
 package com.muse.kantorai.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,7 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.muse.kantorai.R
 import com.muse.kantorai.ui.KantorViewModel
-import com.muse.kantorai.ui.theme.BrandAmber
+import com.muse.kantorai.ui.theme.Gold
+import com.muse.kantorai.ui.theme.GoldLight
 import com.muse.kantorai.ui.theme.KantorBackground
 import com.muse.kantorai.ui.theme.KantorCard
 import com.muse.kantorai.ui.theme.KantorPrimaryButton
@@ -54,7 +57,10 @@ fun GateScreen(vm: KantorViewModel) {
             Image(
                 painterResource(R.drawable.logo_kantor_muse),
                 contentDescription = "Logo Kantor Muse",
-                modifier = Modifier.size(104.dp).clip(RoundedCornerShape(24.dp))
+                modifier = Modifier
+                    .size(104.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .border(BorderStroke(1.5.dp, Gold), RoundedCornerShape(24.dp))
             )
             Spacer(Modifier.height(16.dp))
             Text(
@@ -65,7 +71,7 @@ fun GateScreen(vm: KantorViewModel) {
             Text(
                 "Pemeriksaan Keamanan Instalasi",
                 style = MaterialTheme.typography.titleMedium,
-                color = BrandAmber
+                color = GoldLight
             )
             Spacer(Modifier.height(8.dp))
             Text(
