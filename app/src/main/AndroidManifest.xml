@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Kantor AI — aplikasi mandiri, data lokal di perangkat.
+    Kantor Muse — aplikasi mandiri, data lokal di perangkat.
     Sengaja TIDAK meminta izin INTERNET: semua fitur berjalan offline.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">

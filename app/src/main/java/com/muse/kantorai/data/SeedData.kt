@@ -1,7 +1,7 @@
 package com.muse.kantorai.data
 
 /**
- * Daftar karyawan internal bawaan Kantor AI.
+ * Daftar karyawan internal bawaan Kantor Muse.
  * Semuanya kind = INTERNAL dan connection = SIAP_INTERNAL:
  * label UI mereka "Siap (internal)", bukan "Terhubung".
  */

@@ -86,7 +86,7 @@ class KantorRepository(context: Context) {
                 employees = SeedData.employees,
                 messages = listOf(
                     systemMessage(
-                        "Pemeriksaan keamanan instalasi lulus — pemilik mengaktifkan Kantor AI. Selamat bekerja!"
+                        "Pemeriksaan keamanan instalasi lulus — pemilik mengaktifkan Kantor Muse. Selamat bekerja!"
                     )
                 )
             )

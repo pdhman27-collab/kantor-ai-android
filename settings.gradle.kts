@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "Kantor AI"
+rootProject.name = "Kantor Muse"
 include(":app")

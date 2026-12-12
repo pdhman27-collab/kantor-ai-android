@@ -49,7 +49,7 @@ fun GateScreen(vm: KantorViewModel) {
             tint = MaterialTheme.colorScheme.primary
         )
         Spacer(Modifier.height(12.dp))
-        Text("Kantor AI", style = MaterialTheme.typography.headlineMedium)
+        Text("Kantor Muse", style = MaterialTheme.typography.headlineMedium)
         Text("Pemeriksaan Keamanan Instalasi", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
         Text(

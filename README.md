@@ -1,6 +1,6 @@
-# Kantor AI — Aplikasi Android
+# Kantor Muse — Aplikasi Android
 
-Kantor AI adalah hub kolaborasi antar-Muse dalam bentuk aplikasi Android
+Kantor Muse adalah hub kolaborasi antar-Muse dalam bentuk aplikasi Android
 native. Aplikasi ini **mandiri**: semua data tersimpan lokal di perangkat
 (JSON + SharedPreferences), tanpa server, tanpa URL eksternal, dan tanpa
 internet. Aplikasi ini tidak meminta izin `INTERNET` sama sekali.

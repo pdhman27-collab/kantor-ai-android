@@ -94,7 +94,7 @@ object DirectorEngine {
                 "Kabar baik! Semua karyawan siap bekerja. Mau saya buatkan kampanye, riset, atau artikel?"
             t.contains("halo") || t.contains("hai") || t.contains("pagi") ||
                 t.contains("siang") || t.contains("sore") || t.contains("malam") ->
-                "Halo! Saya Muse, asisten pribadi kamu di Kantor AI. Saya bisa bantu buatkan kampanye (riset → artikel → caption), atau jawab pertanyaan. Coba ketik: \"Buatkan kampanye serum niacinamide\"."
+                "Halo! Saya Muse, asisten pribadi kamu di Kantor Muse. Saya bisa bantu buatkan kampanye (riset → artikel → caption), atau jawab pertanyaan. Coba ketik: \"Buatkan kampanye serum niacinamide\"."
             else ->
                 "Siap. Saya bisa bantu: buatkan kampanye (riset → artikel → caption), buatkan artikel, atau buatkan caption. Ketik \"posting sekarang\" kalau mau mempublikasikan — saya minta persetujuan kamu dulu."
         }
